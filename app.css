@@ -517,6 +517,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 
 .btn-block { width: 100%; }
+.client-offer-btn { margin-top: 8px; }
 
 .btn-danger { color: var(--danger); }
 

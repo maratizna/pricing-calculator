@@ -73,6 +73,12 @@
 
   function fmtHours(value) { return fmtNum(value) + ' ч'; }
 
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
   function plural(n) {
     var a = Math.abs(n) % 100;
     var b = a % 10;
@@ -137,6 +143,15 @@
     if (b === 1) return 'подзадача';
     if (b >= 2 && b <= 4) return 'подзадачи';
     return 'подзадач';
+  }
+
+  function pluralRounds(n) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) return 'кругов';
+    if (b === 1) return 'круг';
+    if (b >= 2 && b <= 4) return 'круга';
+    return 'кругов';
   }
 
   function defaultForm() {
@@ -1573,6 +1588,101 @@
     return lines.join('\n');
   }
 
+  function openClientOffer() {
+    var c = lastCalc || compute();
+    var f = state.form;
+    var service = serviceOf(f.service);
+    var client = String(f.clientName || '').trim();
+    var scope = [];
+    if (c.project) {
+      state.tasks.forEach(function (t) {
+        var name = String(t.name || 'Задача').trim();
+        var subs = [];
+        (t.subs || []).forEach(function (s) {
+          var sub = String(s.name || '').trim();
+          if (sub) subs.push(sub);
+        });
+        scope.push(subs.length ? name + ' — ' + subs.join(', ') : name);
+      });
+    }
+    if (!scope.length) scope.push(service.label);
+
+    var revisions = Math.max(0, num(f.revisions));
+    var terms = [
+      ['Срок', 'по согласованию'],
+      ['Предоплата', '50%'],
+      ['Правки', revisions > 0 ? fmtNum(revisions) + ' ' + pluralRounds(revisions) : '1 круг']
+    ];
+    var includes = [];
+    if (c.direct > 0) includes.push('материалы и генерация');
+    includes.push('подготовка и согласование');
+    if (revisions > 0) includes.push('правки');
+
+    var date = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    var title = client || service.label;
+    var scopeHtml = scope.map(function (item) {
+      return '<li>' + escapeHtml(item) + '</li>';
+    }).join('');
+    var termsHtml = terms.map(function (pair) {
+      return '<div><b>' + escapeHtml(pair[0]) + '</b><span>' + escapeHtml(pair[1]) + '</span></div>';
+    }).join('');
+
+    var css = [
+      '@page{size:A4;margin:18mm 16mm}',
+      '*{box-sizing:border-box}',
+      'body{margin:0;background:#F4F4F5;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.55}',
+      '.sheet{max-width:760px;margin:24px auto;background:#fff;padding:44px 48px;box-shadow:0 8px 40px rgba(24,24,27,.08)}',
+      '.top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:1px solid #E4E4E7;padding-bottom:18px}',
+      '.brand{font-weight:700;letter-spacing:-.01em}',
+      '.brand span{color:#2563EB}',
+      '.date{color:#6B6B73;font-size:12px;text-align:right}',
+      '.kicker{margin:34px 0 6px;color:#2563EB;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}',
+      'h1{font-size:30px;line-height:1.12;letter-spacing:-.03em;margin:0 0 10px}',
+      '.for{color:#3F3F46;margin:0 0 28px}',
+      '.scope h2,.terms h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#6B6B73;margin:0 0 10px;font-weight:700}',
+      '.scope ul{margin:0;padding:0;list-style:none;border-top:1px solid #E4E4E7}',
+      '.scope li{padding:12px 0;border-bottom:1px solid #E4E4E7}',
+      '.total{margin:30px 0 8px;padding:22px 24px;background:#18181B;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:20px}',
+      '.total span{color:#A1A1AA;font-size:11px;text-transform:uppercase;letter-spacing:.1em}',
+      '.total strong{font-size:34px;line-height:1;letter-spacing:-.03em;white-space:nowrap}',
+      '.included{color:#3F3F46;margin:0 0 30px;font-size:13px}',
+      '.terms{border-top:1px solid #E4E4E7;padding-top:18px}',
+      '.terms-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}',
+      '.terms-grid div{display:flex;flex-direction:column;gap:4px}',
+      '.terms-grid b{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6B6B73;font-weight:700}',
+      '.terms-grid span{font-size:14px}',
+      '.foot{margin-top:34px;color:#6B6B73;font-size:11px;border-top:1px solid #E4E4E7;padding-top:14px}',
+      '.actions{max-width:760px;margin:24px auto 0;display:flex;justify-content:flex-end;gap:8px}',
+      '.actions button{border:1px solid #18181B;background:#18181B;color:#fff;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}',
+      '@media print{body{background:#fff}.sheet{box-shadow:none;margin:0;max-width:none;padding:0}.actions{display:none}.total{break-inside:avoid}.scope li{break-inside:avoid}}',
+      '@media(max-width:640px){.sheet{margin:0;padding:28px 22px}.total strong{font-size:28px}.terms-grid{grid-template-columns:1fr}}'
+    ].join('');
+
+    var html = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeHtml('Смета — ' + title) + '</title><style>' + css + '</style></head><body>' +
+      '<div class="actions"><button type="button" onclick="window.print()">Печать / PDF</button></div>' +
+      '<main class="sheet">' +
+      '<div class="top"><div class="brand"><span>₽</span> Смета</div><div class="date">' + escapeHtml(date) + '</div></div>' +
+      '<p class="kicker">Коммерческое предложение</p>' +
+      '<h1>' + escapeHtml(title) + '</h1>' +
+      '<p class="for">' + (client ? 'Заказчик: ' + escapeHtml(client) : 'Услуга: ' + escapeHtml(service.label)) + '</p>' +
+      '<section class="scope"><h2>Состав работ</h2><ul>' + scopeHtml + '</ul></section>' +
+      '<div class="total"><span>Стоимость</span><strong>' + fmtMoney(c.price) + '</strong></div>' +
+      '<p class="included">В стоимость входит: ' + escapeHtml(includes.join(', ')) + '.</p>' +
+      '<section class="terms"><h2>Условия</h2><div class="terms-grid">' + termsHtml + '</div></section>' +
+      '<p class="foot">Предложение действительно 7 дней. Итоговая смета фиксируется после согласования состава работ.</p>' +
+      '</main></body></html>';
+
+    var win = window.open('', '_blank');
+    if (!win) {
+      toast('Браузер заблокировал окно. Разрешите всплывающие окна для этой страницы.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+  }
+
   function persist() {
     var payload = { form: state.form, mode: state.mode, tasks: state.tasks, subs: state.subs, items: state.items, tools: state.tools, ui: state.ui, history: state.history };
     try {
@@ -1824,6 +1934,7 @@
 
     el.saveBtn.addEventListener('click', saveRecord);
     el.mobileSaveBtn.addEventListener('click', saveRecord);
+    if (el.offerBtn) el.offerBtn.addEventListener('click', openClientOffer);
 
     el.copyBtn.addEventListener('click', function () {
       copyText(summaryText()).then(function () {
@@ -1945,7 +2056,7 @@
       'addToolDefBtn', 'tax', 'nonWorkingWeeks', 'subsMonthly', 'equipment', 'ordersPerMonth', 'goalMonthly',
       'markup', 'minPrice', 'internDetails', 'internIncome', 'internHours', 'floorHint', 'priceValue',
       'priceBadge', 'priceHint', 'kpiIncome', 'kpiRate', 'kpiOrders', 'detailsList', 'bdIncome', 'summaryHint', 'sumBadge',
-      'tasksLine', 'saveBtn', 'copyBtn', 'scrollHistoryBtn', 'goalLine', 'goalSub', 'rateChip', 'floorNote', 'exportCsvBtn',
+      'tasksLine', 'saveBtn', 'offerBtn', 'copyBtn', 'scrollHistoryBtn', 'goalLine', 'goalSub', 'rateChip', 'floorNote', 'exportCsvBtn',
       'exportJsonBtn', 'importJsonBtn', 'importFile', 'connectFileBtn', 'clearHistoryBtn', 'fileStatus',
       'historyBody', 'historyEmpty', 'mobilePrice', 'mobileSaveBtn', 'toast', 'hoursRange', 'hoursInput', 'rateRange',
       'rateInput', 'sliderNote', 'priceSliders', 'modeSwitch', 'tasksCard', 'tasksList', 'tasksEmpty', 'tasksTotal',
