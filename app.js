@@ -41,11 +41,13 @@
 
   var saveTimer = null;
   var lastCalc = null;
+  var lastFormula = null;
   var el = {};
   var openTasks = {};
 
   var moneyFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
   var numFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+  var preciseFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 });
 
   function $(id) { return document.getElementById(id); }
 
@@ -62,13 +64,19 @@
   function fmtMoney(value) {
     var n = Number(value);
     if (!Number.isFinite(n)) n = 0;
-    return moneyFmt.format(Math.round(n)) + ' ₽';
+    return moneyFmt.format(Math.round(n)) + ' ₽';
   }
 
   function fmtNum(value) {
     var n = Number(value);
     if (!Number.isFinite(n)) n = 0;
     return numFmt.format(n);
+  }
+
+  function fmtPrecise(value) {
+    var n = Number(value);
+    if (!Number.isFinite(n)) n = 0;
+    return preciseFmt.format(n);
   }
 
   function fmtHours(value) { return fmtNum(value) + ' ч'; }
@@ -164,7 +172,7 @@
       ordersPerMonth: 4, goalMonthly: 40000, markup: 20, minPrice: 10000,
       internIncome: 18000, internHours: 12,
       offerDeadline: '5 рабочих дней', prepayment: 50, offerValidity: 7,
-      performer: '', contacts: ''
+      offerClient: '', performer: '', contacts: ''
     };
   }
 
@@ -294,11 +302,13 @@
     return {
       hours: hours, rate: rate, travelHours: travelHours, totalHours: totalHours,
       project: project, taskCount: state.tasks.length, subCount: proj.subCount,
+      taskHours: proj.hours, taskWork: proj.work,
       work: work, urgency: urgency, urgencyAmount: urgencyAmount, revisions: revisions, revisionsAmount: revisionsAmount,
       workTotal: workTotal, toolsMoney: toolsMoney, materials: materials, travelCost: travelCost,
       taskExpenses: taskExpenses, ownExpenses: ownExpenses,
       direct: direct, orderShare: orderShare, cost: cost, markup: markup, markupAmount: markupAmount,
-      base: base, seasonFactor: seasonFactor, gross: gross, tax: tax, taxAmount: taxAmount,
+      subs: subs, equipment: equip, orders: orders,
+      base: base, seasonFactor: seasonFactor, gross: gross, nonWorkingWeeks: weeks, tax: tax, taxAmount: taxAmount,
       raw: raw, minPrice: minPrice, minApplied: minApplied, price: price, income: income,
       eff: eff, goal: goal, ordersNeeded: ordersNeeded, floor: floor
     };
@@ -407,6 +417,262 @@
       : 'Цена — работа, расходы, наценка, налог и простои. Налог уже включён в сумму для клиента.';
   }
 
+  var formulaStepOpen = {};
+
+  function formulaBtn(value, focus, label) {
+    return '<button class="formula-var" type="button" data-focus="' + focus + '" aria-label="' +
+      escapeHtml(label || 'Изменить значение') + '">' + value + '</button>';
+  }
+
+  function formulaRow(label, value, focus, labelText) {
+    var right = focus
+      ? formulaBtn(value, focus, labelText || ('Изменить: ' + label))
+      : '<b>' + value + '</b>';
+    return '<div class="formula-row"><span>' + label + '</span><span class="formula-row-val">' + right + '</span></div>';
+  }
+
+  function formulaStep(key, numText, title, result, line, rows, plain, note) {
+    return {
+      key: key,
+      html: '<details class="formula-step" data-step="' + key + '">' +
+        '<summary class="formula-step-head">' +
+          '<span class="formula-num">' + numText + '</span>' +
+          '<span class="formula-step-title">' + title + '</span>' +
+          '<span class="formula-step-result">' + result + '</span>' +
+          '<span class="formula-chev" aria-hidden="true"></span>' +
+        '</summary>' +
+        '<div class="formula-step-body">' +
+          '<div class="formula-line">' + line + '</div>' +
+          '<div class="formula-rows">' + rows + '</div>' +
+          (note ? '<p class="formula-step-note">' + note + '</p>' : '') +
+        '</div>' +
+      '</details>',
+      plain: numText + '. ' + title + ': ' + plain + ' = ' + result + '.'
+    };
+  }
+
+  function focusFormulaField(id) {
+    if (!id) return;
+    var node = document.getElementById(id);
+    if (!node) return;
+
+    if (node.closest) {
+      var card = node.closest('[data-card]');
+      if (card && card.classList.contains('is-collapsed')) {
+        var cardKey = card.getAttribute('data-card');
+        if (cardKey && state.ui && state.ui.collapsed) {
+          state.ui.collapsed[cardKey] = false;
+          applyCollapsed();
+        }
+      }
+      var details = node.closest('details');
+      while (details) {
+        details.open = true;
+        details = details.parentElement && details.parentElement.closest
+          ? details.parentElement.closest('details')
+          : null;
+      }
+    }
+
+    if (node.scrollIntoView) node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(node.tagName)) {
+      window.setTimeout(function () {
+        try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+      }, 280);
+    }
+
+    node.classList.add('is-field-flash');
+    window.setTimeout(function () { node.classList.remove('is-field-flash'); }, 1800);
+  }
+
+  function updateFormulaToggleLabel() {
+    if (!el.formulaSteps || !el.formulaToggleAllBtn) return;
+    var nodes = el.formulaSteps.querySelectorAll('.formula-step');
+    var anyClosed = false;
+    for (var i = 0; i < nodes.length; i++) {
+      if (!nodes[i].open) { anyClosed = true; break; }
+    }
+    el.formulaToggleAllBtn.textContent = anyClosed ? 'Развернуть шаги' : 'Свернуть шаги';
+  }
+
+  function formulaPlainText() {
+    if (!lastFormula) return '';
+    var c = lastCalc || compute();
+    return 'Формула цены\n\n' + lastFormula.master + '\n\nШаги:\n' + lastFormula.steps.join('\n') +
+      '\n\nИтог: клиенту ' + fmtMoney(c.price) + ', на руки ' + fmtMoney(c.income) + ', за час ' + fmtMoney(c.eff) + '.';
+  }
+
+  function renderFormula(c) {
+    if (!el.formulaSteps) return;
+    var steps = [];
+    var hoursFocus = c.project ? 'addTaskBtn' : 'hours';
+
+    steps.push(formulaStep('time', '01', 'Время', fmtHours(c.totalHours),
+      formulaBtn(fmtHours(c.hours), hoursFocus, 'Изменить часы работы') + ' работы + ' +
+        formulaBtn(fmtHours(c.travelHours), 'travelHours', 'Изменить время в дороге') + ' дороги = <strong>' + fmtHours(c.totalHours) + '</strong>',
+      formulaRow('Часы работы', fmtHours(c.hours), hoursFocus, 'Изменить часы работы') +
+        formulaRow('Дорога', fmtHours(c.travelHours), 'travelHours', 'Изменить время в дороге') +
+        formulaRow('Всего времени', fmtHours(c.totalHours)),
+      fmtHours(c.hours) + ' работы + ' + fmtHours(c.travelHours) + ' дороги = ' + fmtHours(c.totalHours),
+      c.project ? 'Часы — сумма по всем задачам проекта. Дорога входит в оплачиваемое время.' : 'Дорога входит в оплачиваемое время.'));
+
+    if (c.project) {
+      steps.push(formulaStep('work', '02', 'Работа', fmtMoney(c.work),
+        '<strong>' + fmtMoney(c.taskWork) + '</strong> по задачам + ' +
+          formulaBtn(fmtHours(c.travelHours), 'travelHours', 'Изменить время в дороге') + ' × ' +
+          formulaBtn(fmtMoney(c.rate) + '/ч', 'addTaskBtn', 'Изменить ставки в задачах') + ' = <strong>' + fmtMoney(c.work) + '</strong>',
+        formulaRow('Работа в задачах', fmtMoney(c.taskWork), 'addTaskBtn', 'Изменить задачи') +
+          formulaRow('Часы в задачах', fmtHours(c.taskHours), 'addTaskBtn', 'Изменить задачи') +
+          formulaRow('Средняя ставка', fmtMoney(c.rate), 'addTaskBtn', 'Изменить задачи') +
+          formulaRow('Дорога', fmtMoney(c.travelHours * c.rate), 'travelHours') +
+          formulaRow('Работа', fmtMoney(c.work)),
+        fmtMoney(c.taskWork) + ' по задачам + ' + fmtHours(c.travelHours) + ' × ' + fmtMoney(c.rate) + ' = ' + fmtMoney(c.work),
+        'Часы и ставка берутся из задач проекта; дорога оплачивается по средней ставке.'));
+    } else {
+      steps.push(formulaStep('work', '02', 'Работа', fmtMoney(c.work),
+        formulaBtn(fmtHours(c.totalHours), 'hours', 'Изменить часы работы') + ' × ' +
+          formulaBtn(fmtMoney(c.rate) + '/ч', 'rate', 'Изменить ставку') + ' = <strong>' + fmtMoney(c.work) + '</strong>',
+        formulaRow('Время', fmtHours(c.totalHours), 'hours') +
+          formulaRow('Ставка', fmtMoney(c.rate), 'rate') +
+          formulaRow('Работа', fmtMoney(c.work)),
+        fmtHours(c.totalHours) + ' × ' + fmtMoney(c.rate) + ' = ' + fmtMoney(c.work)));
+    }
+
+    steps.push(formulaStep('extra', '03', 'Надбавки', fmtMoney(c.workTotal),
+      formulaBtn(fmtMoney(c.work), 'hours', 'Изменить работу') + ' работа + ' +
+        formulaBtn(fmtMoney(c.urgencyAmount), 'urgency', 'Изменить срочность') + ' срочность + ' +
+        formulaBtn(fmtMoney(c.revisionsAmount), 'revisions', 'Изменить правки') + ' правки = <strong>' + fmtMoney(c.workTotal) + '</strong>',
+      formulaRow('Работа', fmtMoney(c.work), c.project ? 'addTaskBtn' : 'hours') +
+        formulaRow('Срочность ' + fmtNum(c.urgency) + '%', fmtMoney(c.urgencyAmount), 'urgency') +
+        formulaRow('Правки: ' + fmtNum(c.revisions) + ' ' + pluralRounds(c.revisions), fmtMoney(c.revisionsAmount), 'revisions') +
+        formulaRow('Работа с надбавками', fmtMoney(c.workTotal)),
+      fmtMoney(c.work) + ' + ' + fmtMoney(c.urgencyAmount) + ' срочности + ' + fmtMoney(c.revisionsAmount) + ' правок = ' + fmtMoney(c.workTotal)));
+
+    steps.push(formulaStep('direct', '04', 'Прямые расходы', fmtMoney(c.direct),
+      formulaBtn(fmtMoney(c.travelCost), 'travelCost', 'Изменить транспорт') + ' транспорт + ' +
+        formulaBtn(fmtMoney(c.materials), 'addMoneyBtn', 'Добавить материал') + ' материалы + ' +
+        formulaBtn(fmtMoney(c.toolsMoney), 'addToolBtn', 'Добавить инструмент') + ' инструменты + ' +
+        formulaBtn(fmtMoney(c.taskExpenses), 'tasksCard', 'Открыть задачи') + ' задачи = <strong>' + fmtMoney(c.direct) + '</strong>',
+      formulaRow('Транспорт', fmtMoney(c.travelCost), 'travelCost') +
+        formulaRow('Материалы', fmtMoney(c.materials), 'addMoneyBtn') +
+        formulaRow('Инструменты и токены', fmtMoney(c.toolsMoney), 'addToolBtn') +
+        formulaRow('Доп. расходы задач', fmtMoney(c.taskExpenses), 'tasksCard') +
+        formulaRow('Прямые расходы', fmtMoney(c.direct)),
+      fmtMoney(c.travelCost) + ' + ' + fmtMoney(c.materials) + ' + ' + fmtMoney(c.toolsMoney) + ' + ' + fmtMoney(c.taskExpenses) + ' = ' + fmtMoney(c.direct),
+      'Материалы и инструменты — строки из блоков «Генерация и материалы» и «Инструменты и токены».'));
+
+    steps.push(formulaStep('share', '05', 'Доля подписок', fmtMoney(c.orderShare),
+      '(' + formulaBtn(fmtMoney(c.subs), 'addSubBtn', 'Изменить подписки') + ' подписки + ' +
+        formulaBtn(fmtMoney(c.equipment), 'equipment', 'Изменить оборудование') + ' оборудование) / ' +
+        formulaBtn(fmtNum(c.orders), 'ordersPerMonth', 'Изменить число заказов') + ' ' + plural(c.orders) + ' = <strong>' + fmtMoney(c.orderShare) + '</strong>',
+      formulaRow('Подписки', fmtMoney(c.subs), 'addSubBtn') +
+        formulaRow('Оборудование', fmtMoney(c.equipment), 'equipment') +
+        formulaRow('Заказов в месяц', fmtNum(c.orders), 'ordersPerMonth') +
+        formulaRow('Доля на заказ', fmtMoney(c.orderShare)),
+      '(' + fmtMoney(c.subs) + ' + ' + fmtMoney(c.equipment) + ') / ' + fmtNum(c.orders) + ' ' + plural(c.orders) + ' = ' + fmtMoney(c.orderShare),
+      'Постоянные подписки и оборудование делятся на месячное число заказов.'));
+
+    steps.push(formulaStep('cost', '06', 'Себестоимость и наценка', fmtMoney(c.base),
+      '(' + fmtMoney(c.workTotal) + ' + ' + fmtMoney(c.direct) + ' + ' + fmtMoney(c.orderShare) + ') = ' +
+        fmtMoney(c.cost) + ' × (1 + ' + formulaBtn(fmtNum(c.markup), 'markup', 'Изменить наценку') + '%) = <strong>' + fmtMoney(c.base) + '</strong>',
+      formulaRow('Работа с надбавками', fmtMoney(c.workTotal)) +
+        formulaRow('Прямые расходы', fmtMoney(c.direct)) +
+        formulaRow('Доля подписок', fmtMoney(c.orderShare)) +
+        formulaRow('Себестоимость', fmtMoney(c.cost)) +
+        formulaRow('Наценка ' + fmtNum(c.markup) + '%', fmtMoney(c.markupAmount), 'markup') +
+        formulaRow('База с наценкой', fmtMoney(c.base)),
+      '(' + fmtMoney(c.workTotal) + ' + ' + fmtMoney(c.direct) + ' + ' + fmtMoney(c.orderShare) + ') = ' + fmtMoney(c.cost) + ' × (1 + ' + fmtNum(c.markup) + '%) = ' + fmtMoney(c.base),
+      'Наценка применяется ко всей себестоимости: работе, расходам и доле подписок.'));
+
+    steps.push(formulaStep('season', '07', 'Простои', fmtMoney(c.gross),
+      '52 / (52 − ' + formulaBtn(fmtNum(c.nonWorkingWeeks), 'nonWorkingWeeks', 'Изменить нерабочие недели') + ') = ' +
+        fmtPrecise(c.seasonFactor) + ' → ' + fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = <strong>' + fmtMoney(c.gross) + '</strong>',
+      formulaRow('Нерабочих недель', fmtNum(c.nonWorkingWeeks), 'nonWorkingWeeks') +
+        formulaRow('Коэффициент', fmtPrecise(c.seasonFactor)) +
+        formulaRow('База с наценкой', fmtMoney(c.base)) +
+        formulaRow('С учётом простоев', fmtMoney(c.gross)),
+      '52 / (52 − ' + fmtNum(c.nonWorkingWeeks) + ') = ' + fmtPrecise(c.seasonFactor) + '; ' + fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = ' + fmtMoney(c.gross),
+      'Если не работать ' + fmtNum(c.nonWorkingWeeks) + ' недель в году, каждый заказ должен приносить больше на этот коэффициент.'));
+
+    steps.push(formulaStep('tax', '08', 'Налог и минимум', fmtMoney(c.price),
+      fmtMoney(c.gross) + ' / (1 − ' + formulaBtn(fmtNum(c.tax), 'tax', 'Изменить налог') + '%) = ' +
+        fmtMoney(c.raw) + ' → max(' + fmtMoney(c.raw) + ', ' + formulaBtn(fmtMoney(c.minPrice), 'minPrice', 'Изменить минимум') + ') = <strong>' + fmtMoney(c.price) + '</strong>',
+      formulaRow('Сумма с простоями', fmtMoney(c.gross)) +
+        formulaRow('Налог', fmtNum(c.tax) + '%', 'tax') +
+        formulaRow('Расчёт до налога', fmtMoney(c.raw)) +
+        formulaRow('Минимум', fmtMoney(c.minPrice), 'minPrice') +
+        formulaRow('Итог клиенту', fmtMoney(c.price)) +
+        formulaRow('Налог в итоге', fmtMoney(c.taxAmount)),
+      fmtMoney(c.gross) + ' / (1 − ' + fmtNum(c.tax) + '%) = ' + fmtMoney(c.raw) + '; max(' + fmtMoney(c.raw) + ', ' + fmtMoney(c.minPrice) + ') = ' + fmtMoney(c.price),
+      c.minApplied
+        ? 'Сработал минимум: расчёт давал ' + fmtMoney(c.raw) + ', цена поднята до ' + fmtMoney(c.price) + '.'
+        : 'Минимум не сработал: расчёт выше ' + fmtMoney(c.minPrice) + '.'));
+
+    steps.push(formulaStep('income', '09', 'На руки', fmtMoney(c.income),
+      '<strong>' + fmtMoney(c.price) + '</strong> − ' +
+        formulaBtn(fmtMoney(c.taxAmount), 'tax', 'Изменить налог') + ' налог − ' +
+        formulaBtn(fmtMoney(c.direct), 'travelCost', 'Изменить расходы') + ' расходы − ' +
+        formulaBtn(fmtMoney(c.orderShare), 'ordersPerMonth', 'Изменить заказы') + ' подписки = <strong>' + fmtMoney(c.income) + '</strong>',
+      formulaRow('Цена клиенту', fmtMoney(c.price)) +
+        formulaRow('Налог', fmtMoney(c.taxAmount), 'tax') +
+        formulaRow('Прямые расходы', fmtMoney(c.direct)) +
+        formulaRow('Доля подписок', fmtMoney(c.orderShare)) +
+        formulaRow('На руки', fmtMoney(c.income)) +
+        formulaRow('Время', fmtHours(c.totalHours)) +
+        formulaRow('За час', fmtMoney(c.eff)),
+      fmtMoney(c.price) + ' − ' + fmtMoney(c.taxAmount) + ' − ' + fmtMoney(c.direct) + ' − ' + fmtMoney(c.orderShare) + ' = ' + fmtMoney(c.income),
+      'Это деньги после налога, прямых расходов и доли подписок, но до личных трат.'));
+
+    steps.push(formulaStep('goal', '10', 'Цель', c.income > 0 ? c.ordersNeeded + ' ' + plural(c.ordersNeeded) : '—',
+      'ceil(' + formulaBtn(fmtMoney(c.goal), 'goalMonthly', 'Изменить цель') + ' / ' + fmtMoney(c.income) + ') = <strong>' +
+        (c.income > 0 ? c.ordersNeeded + ' ' + plural(c.ordersNeeded) : 'цель недостижима') + '</strong>',
+      formulaRow('Цель в месяц', fmtMoney(c.goal), 'goalMonthly') +
+        formulaRow('На руки с заказа', fmtMoney(c.income)) +
+        formulaRow('Нужно заказов', c.income > 0 ? c.ordersNeeded + ' ' + plural(c.ordersNeeded) : '—') +
+        formulaRow('Оборот', c.income > 0 ? fmtMoney(c.ordersNeeded * c.price) : '—'),
+      fmtMoney(c.goal) + ' / ' + fmtMoney(c.income) + ' = ' + (c.income > 0 ? c.ordersNeeded : 'не делится: на руки ≤ 0'),
+      c.income > 0 ? 'Столько заказов в месяц нужно, чтобы выйти на цель по деньгам на руки.' : 'На руки ноль или минус — сначала поднимите цену или уберите расходы.'));
+
+    var master = 'Цена = max( мин. ' + fmtMoney(c.minPrice) + ',\n' +
+      '  ((' + fmtMoney(c.workTotal) + ' работа + ' + fmtMoney(c.direct) + ' расходы + ' + fmtMoney(c.orderShare) + ' подписки)\n' +
+      '   × (1 + ' + fmtNum(c.markup) + '/100)\n' +
+      '   × 52/(52 − ' + fmtNum(c.nonWorkingWeeks) + ')\n' +
+      '  ) / (1 − ' + fmtNum(c.tax) + '/100)\n' +
+      ') = ' + fmtMoney(c.price) + '\n\n' +
+      (c.project
+        ? 'Работа = ' + fmtMoney(c.taskWork) + ' по задачам + ' + fmtHours(c.travelHours) + ' × ' + fmtMoney(c.rate) + ' = ' + fmtMoney(c.work) +
+          '; + срочность ' + fmtMoney(c.urgencyAmount) + ' и правки ' + fmtMoney(c.revisionsAmount) + ' = ' + fmtMoney(c.workTotal)
+        : 'Работа = ' + fmtHours(c.totalHours) + ' × ' + fmtMoney(c.rate) + ' = ' + fmtMoney(c.work) +
+          '; + срочность ' + fmtMoney(c.urgencyAmount) + ' и правки ' + fmtMoney(c.revisionsAmount) + ' = ' + fmtMoney(c.workTotal));
+
+    el.formulaSteps.innerHTML = steps.map(function (step) { return step.html; }).join('');
+    el.formulaMaster.textContent = master;
+    el.formulaMode.textContent = c.project ? 'проект · ' + c.taskCount + ' ' + pluralTasks(c.taskCount) : 'один заказ';
+    el.formulaCost.textContent = fmtMoney(c.cost);
+    el.formulaPrice.textContent = fmtMoney(c.price);
+    el.formulaIncome.textContent = fmtMoney(c.income);
+    el.formulaEff.textContent = fmtMoney(c.eff);
+    el.formulaMinNote.textContent = c.minApplied
+      ? 'Минимум сработал: до него выходило ' + fmtMoney(c.raw) + '.'
+      : 'Минимум не сработал: расчёт выше ' + fmtMoney(c.minPrice) + '.';
+
+    var nodes = el.formulaSteps.querySelectorAll('.formula-step');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (node) {
+        var key = node.getAttribute('data-step');
+        node.open = formulaStepOpen[key] !== false;
+        node.addEventListener('toggle', function () {
+          formulaStepOpen[key] = node.open;
+          updateFormulaToggleLabel();
+        });
+      })(nodes[i]);
+    }
+    updateFormulaToggleLabel();
+
+    lastFormula = { master: master, steps: steps.map(function (step) { return step.plain; }) };
+  }
+
   function recalc() {
     var c = compute();
     lastCalc = c;
@@ -430,6 +696,7 @@
     el.kpiIncome.style.color = c.income < 0 ? '#FCA5A5' : '';
 
     renderBreakdown(c);
+    renderFormula(c);
 
     if (el.tasksLine) {
       if (c.project) {
@@ -1325,7 +1592,7 @@
   function renderForm() {
     var keys = ['service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
       'tax', 'nonWorkingWeeks', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
-      'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'performer', 'contacts'];
+      'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'offerClient', 'performer', 'contacts'];
     keys.forEach(function (key) {
       var node = $(key);
       if (!node) return;
@@ -1392,7 +1659,7 @@
       scheduleSave();
     });
 
-    ['offerDeadline', 'performer', 'contacts'].forEach(function (key) {
+    ['offerDeadline', 'offerClient', 'performer', 'contacts'].forEach(function (key) {
       var node = $(key);
       if (!node) return;
       node.addEventListener('input', function () {
@@ -1851,7 +2118,7 @@
   }
 
   function csvCell(value) {
-    var s = String(value == null ? '' : value);
+    var s = String(value == null ? '' : value).replace(/ /g, ' ');
     if (s.indexOf(';') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1) {
       return '"' + s.split('"').join('""') + '"';
     }
@@ -2049,12 +2316,15 @@
     if (!scope.length) scope.push(service.label);
 
     var revisions = Math.max(0, num(f.revisions));
-    var terms = [
+    var offerClient = String(f.offerClient || '').trim();
+    var terms = [];
+    if (offerClient) terms.push(['Клиент', offerClient]);
+    terms.push(
       ['Срок', String(f.offerDeadline || '').trim() || 'по согласованию'],
       ['Предоплата', fmtNum(clamp(num(f.prepayment), 0, 100)) + '%'],
       ['Правки', revisions > 0 ? fmtNum(revisions) + ' ' + pluralRounds(revisions) : '1 круг'],
       ['Смета действует', fmtNum(Math.max(1, num(f.offerValidity))) + ' дн.']
-    ];
+    );
 
     var includes = [];
     if (c.taskExpenses > 0) includes.push('доп. расходы по задачам');
@@ -2371,6 +2641,41 @@
       });
     });
 
+    if (el.formulaSteps) {
+      el.formulaSteps.addEventListener('click', function (event) {
+        var btn = event.target.closest ? event.target.closest('[data-focus]') : null;
+        if (!btn || !el.formulaSteps.contains(btn)) return;
+        event.preventDefault();
+        focusFormulaField(btn.getAttribute('data-focus'));
+      });
+    }
+
+    if (el.formulaToggleAllBtn) {
+      el.formulaToggleAllBtn.addEventListener('click', function () {
+        if (!el.formulaSteps) return;
+        var nodes = el.formulaSteps.querySelectorAll('.formula-step');
+        var allOpen = true;
+        for (var i = 0; i < nodes.length; i++) {
+          if (!nodes[i].open) { allOpen = false; break; }
+        }
+        for (var j = 0; j < nodes.length; j++) {
+          nodes[j].open = !allOpen;
+          formulaStepOpen[nodes[j].getAttribute('data-step')] = !allOpen;
+        }
+        el.formulaToggleAllBtn.textContent = allOpen ? 'Развернуть шаги' : 'Свернуть шаги';
+      });
+    }
+
+    if (el.formulaCopyBtn) {
+      el.formulaCopyBtn.addEventListener('click', function () {
+        copyText(formulaPlainText()).then(function () {
+          toast('Формула скопирована');
+        }).catch(function () {
+          toast('Не удалось скопировать');
+        });
+      });
+    }
+
     el.scrollHistoryBtn.addEventListener('click', function () {
       if (el.history.scrollIntoView) el.history.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -2509,7 +2814,8 @@
       'rateInput', 'sliderNote', 'priceSliders', 'modeSwitch', 'tasksCard', 'tasksList', 'tasksEmpty', 'tasksTotal',
       'addTaskBtn', 'heroTasks', 'subsList', 'subsEmpty', 'subsTotal', 'addSubBtn', 'history',
       'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
-      'monthCount', 'monthBar', 'monthNote'];
+      'monthCount', 'monthBar', 'monthNote', 'formulaSteps', 'formulaMaster', 'formulaMode', 'formulaCost',
+      'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn'];
     ids.forEach(function (id) { el[id] = $(id); });
   }
 

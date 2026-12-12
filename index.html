@@ -107,7 +107,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="clientName">Заказ или клиент <span class="label-hint">для истории</span></label>
+            <label for="clientName">Заказ <span class="label-hint">для истории и сметы</span></label>
             <input class="input" id="clientName" type="text" placeholder="Например, афиша для бара" autocomplete="off">
           </div>
           <div class="field">
@@ -177,6 +177,10 @@
                 <input class="input" id="offerValidity" type="number" min="1" max="365" step="1" value="7" inputmode="numeric">
                 <span class="unit">дн</span>
               </div>
+            </div>
+            <div class="field">
+              <label for="offerClient">Клиент <span class="label-hint">необязательно</span></label>
+              <input class="input" id="offerClient" type="text" placeholder="Имя или компания" autocomplete="off">
             </div>
             <div class="field">
               <label for="performer">Исполнитель</label>
@@ -439,6 +443,51 @@
       </table>
     </div>
     <p class="empty" id="historyEmpty">Здесь появятся сохранённые заказы. Сохраняйте каждый расчёт — так видно, сколько вы берёте на самом деле.</p>
+  </section>
+
+  <section class="card formula-card" id="formula" data-card="formula">
+    <header class="card-head">
+      <h2>Формула цены</h2>
+      <p class="card-note">Каждый шаг с вашими числами — от часов до суммы на руки</p>
+      <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
+    </header>
+
+    <div class="formula-summary">
+      <div class="formula-summary-item">
+        <span>Себестоимость</span>
+        <strong id="formulaCost">0 ₽</strong>
+      </div>
+      <div class="formula-summary-item">
+        <span>Клиенту</span>
+        <strong id="formulaPrice">0 ₽</strong>
+      </div>
+      <div class="formula-summary-item">
+        <span>На руки</span>
+        <strong id="formulaIncome">0 ₽</strong>
+      </div>
+      <div class="formula-summary-item">
+        <span>За час</span>
+        <strong id="formulaEff">0 ₽</strong>
+      </div>
+    </div>
+
+    <div class="formula-master">
+      <div class="formula-master-head">
+        <span>Полная формула</span>
+        <span class="formula-mode" id="formulaMode">один заказ</span>
+      </div>
+      <code id="formulaMaster">—</code>
+    </div>
+
+    <div class="formula-steps" id="formulaSteps"></div>
+
+    <div class="formula-foot">
+      <p class="formula-foot-note">Числа с подчёркиванием ведут к полям, из которых они взяты. <span id="formulaMinNote"></span></p>
+      <div class="formula-foot-actions">
+        <button class="btn btn-ghost btn-small" type="button" id="formulaToggleAllBtn">Свернуть шаги</button>
+        <button class="btn btn-ghost btn-small" type="button" id="formulaCopyBtn">Скопировать формулу</button>
+      </div>
+    </div>
   </section>
 
   <footer class="footer">

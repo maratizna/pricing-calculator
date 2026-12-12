@@ -156,14 +156,6 @@
   }
 
   .doc-intro { padding: 30px 0 26px; }
-  .eyebrow {
-    margin-bottom: 8px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--accent);
-  }
   .client-name {
     font-size: 34px;
     line-height: 1.12;
@@ -217,6 +209,7 @@
 
   .terms { padding: 26px 0 4px; }
   .terms-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .terms-grid.has-client { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .term {
     padding-top: 10px;
     border-top: 2px solid var(--ink);
@@ -349,6 +342,7 @@
     .doc-meta { text-align: right; }
     .doc-intro { padding: 24px 0 20px; }
     .client-name { font-size: 26px; }
+    .terms-grid.has-client { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .service-name { font-size: 14px; }
     .price-panel { flex-direction: column; gap: 18px; padding: 20px; }
     .price-value { font-size: 36px; white-space: normal; }
@@ -361,7 +355,7 @@
 
   @media (max-width: 380px) {
     .toolbar-actions .btn-secondary { display: none; }
-    .terms-grid { grid-template-columns: minmax(0, 1fr); }
+    .terms-grid, .terms-grid.has-client { grid-template-columns: minmax(0, 1fr); }
   }
 
   @page { size: A4; margin: 14mm; }
@@ -409,7 +403,6 @@
   </header>
 
   <section class="doc-intro">
-    <p class="eyebrow">Клиент</p>
     <h1 class="client-name" id="clientName">—</h1>
     <p class="service-name" id="serviceName">—</p>
   </section>
@@ -581,7 +574,7 @@
     var terms = Array.isArray(data.t) ? data.t : [];
     var scope = Array.isArray(data.sc) && data.sc.length ? data.sc : [data.s || 'Работа'];
     var includes = Array.isArray(data.i) ? data.i : [];
-    var client = String(data.c || '').trim() || 'Клиент';
+    var client = String(data.c || '').trim() || String(data.s || '').trim() || 'Заказ';
     var service = String(data.s || '').trim() || 'Работа';
     var performer = String(data.pf || '').trim();
 
@@ -609,6 +602,7 @@
     $('prepayNote').textContent = percent >= 100 ? 'Полная оплата при запуске' : (percent > 0 ? 'Перед началом работы' : 'Оплата по факту');
 
     var termsGrid = $('termsGrid');
+    termsGrid.classList.toggle('has-client', terms.length > 4);
     while (termsGrid.firstChild) termsGrid.removeChild(termsGrid.firstChild);
     terms.forEach(function (term) {
       if (!term || term.length < 2) return;
