@@ -1,0 +1,8 @@
+# Локальные настройки предпросмотра
+page-settings.json
+
+# Временные файлы
+.tmp-*
+*.tmp
+.DS_Store
+Thumbs.db
