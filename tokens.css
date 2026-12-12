@@ -1,50 +1,90 @@
-/* Дизайн-переменные: минимализм, тёплый белый + графит + синий акцент */
+/* Дизайн-токены: тёплый белый, графит, один синий акцент.
+   Цвета, шрифт, размеры, радиусы и высоты контролов берутся только отсюда. */
 :root {
-  --bg: #FAFAF9;
+  /* поверхности и текст */
+  --bg: #FAF9F7;
   --surface: #FFFFFF;
-  --surface-2: #F4F4F5;
-  --ink: #18181B;
-  --ink-soft: #3F3F46;
-  --muted: #6B6B73;
-  --line: #E4E4E7;
-  --line-strong: #D4D4D8;
+  --surface-2: #F4F2EF;
+  --surface-3: #ECE9E4;
+  --ink: #1C1917;
+  --ink-soft: #44403C;
+  --muted: #6F6A65;
+  --line: #E7E3DE;
+  --line-strong: #D6D0C9;
+  --line-hover: #B9B1A8;
+
+  /* акцент и состояния */
   --accent: #2563EB;
-  --accent-soft: #EFF4FF;
-  --primary: #18181B;
-  --primary-hover: #27272A;
+  --accent-strong: #1D4ED8;
+  --accent-soft: #EEF4FF;
+  --accent-line: #BFDBFE;
+  --accent-ring: rgba(37, 99, 235, 0.16);
+  --accent-ring-strong: rgba(37, 99, 235, 0.62);
+  --accent-fade: rgba(37, 99, 235, 0);
+  --primary: #1C1917;
+  --primary-hover: #292524;
   --primary-ink: #FFFFFF;
   --success: #15803D;
   --success-soft: #F0FDF4;
+  --success-line: #BBF7D0;
   --warning: #B45309;
   --warning-soft: #FFFBEB;
+  --warning-line: #FDE68A;
+  --warning-glow: rgba(253, 230, 138, 0.35);
+  --warning-wash: rgba(253, 230, 138, 0.08);
   --danger: #B91C1C;
   --danger-soft: #FEF2F2;
-  --dark: #18181B;
-  --dark-2: #27272A;
-  --on-dark: #FAFAFA;
-  --on-dark-muted: #A1A1AA;
+  --danger-line: rgba(185, 28, 28, 0.28);
+
+  /* тёмная карточка */
+  --dark: #1C1917;
+  --dark-2: #292524;
+  --on-dark: #FAFAF9;
+  --on-dark-muted: #A8A29E;
   --on-dark-line: rgba(255, 255, 255, 0.12);
+  --on-dark-line-strong: rgba(255, 255, 255, 0.24);
+  --on-dark-line-input: rgba(255, 255, 255, 0.32);
+  --on-dark-track: rgba(255, 255, 255, 0.18);
+  --on-dark-glow: rgba(255, 255, 255, 0.4);
+  --on-dark-hover: rgba(255, 255, 255, 0.08);
+  --bg-glass: rgba(250, 249, 247, 0.94);
+  --overlay: rgba(28, 25, 23, 0.06);
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  /* форма и тени */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-full: 999px;
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 44px;
+  --control-field: 42px;
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04), 0 1px 3px rgba(28, 25, 23, 0.03);
+  --shadow-md: 0 6px 20px rgba(28, 25, 23, 0.07);
+  --shadow-focus: 0 0 0 3px var(--accent-ring);
+  --shadow-thumb: 0 1px 2px rgba(28, 25, 23, 0.08);
 
-  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04), 0 1px 3px rgba(24, 24, 27, 0.03);
-  --shadow-md: 0 4px 16px rgba(24, 24, 27, 0.07);
-
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-
-  --text-xs: 11px;
+  /* шрифт и шкала */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 12px;
   --text-sm: 12px;
-  --text-base: 13px;
-  --text-md: 15px;
-  --text-lg: 16px;
-  --text-xl: 20px;
-  --text-2xl: 28px;
+  --text-label: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 30px;
   --text-3xl: 40px;
+  --text-display: 56px;
+  --leading-none: 1.05;
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading: 1.55;
 
+  /* ритм */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;

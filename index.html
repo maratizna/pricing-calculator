@@ -7,6 +7,7 @@
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
+<script src="calendar-data.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -16,6 +17,12 @@
     <span class="brand-mark" aria-hidden="true">₽</span>
     <span class="brand-name">Калькулятор цен</span>
   </div>
+  <nav class="topnav" aria-label="Разделы страницы">
+    <a href="#calc">Расчёт</a>
+    <a href="#history">История</a>
+    <a href="calendar.html">Календарь</a>
+    <a href="#formula">Формула</a>
+  </nav>
   <div class="topbar-right">
     <span class="save-status" id="saveStatus">Черновик сохранён</span>
     <button class="btn btn-ghost btn-small quick-toggle" type="button" id="quickModeBtn" aria-pressed="false">Быстро</button>
@@ -26,14 +33,14 @@
 <main id="main">
   <section class="hero">
     <p class="kicker">Подработки и услуги</p>
-    <h1>Сколько должна стоить ваша работа</h1>
-    <p class="hero-sub">Время, дорога, генерация в рублях, налог, подписки и простои — одна цифра и сколько останется на руки в час.</p>
+    <h1>Сколько стоит ваша работа</h1>
+    <p class="hero-sub">Соберите цену из времени, дороги, генерации, налога и простоев. Сразу видно, что останется на руки и сколько заказов нужно до цели.</p>
   </section>
 
   <section class="price-hero" aria-labelledby="priceLabel">
     <div class="price-hero-main">
       <div class="price-top">
-        <p class="price-label" id="priceLabel">Клиенту</p>
+        <p class="price-label" id="priceLabel">Цена клиенту</p>
         <span class="price-badge" id="priceBadge">расчёт</span>
       </div>
       <p class="price-value" id="priceValue" aria-live="polite">0 ₽</p>
@@ -45,7 +52,7 @@
           <dd id="kpiIncome">0 ₽</dd>
         </div>
         <div class="kpi">
-          <dt>За час</dt>
+          <dt>На руки/ч</dt>
           <dd id="kpiRate">0 ₽/ч</dd>
         </div>
         <div class="kpi">
@@ -81,12 +88,17 @@
     </div>
   </section>
 
-  <div class="layout">
+  <nav class="hero-jump" aria-label="Перейти к разделам">
+    <a href="#history">История и оплаты ↓</a>
+    <a href="#formula">Как считается цена ↓</a>
+  </nav>
+
+  <div class="layout" id="calc">
     <div class="col-form">
       <section class="card" data-card="service">
         <header class="card-head">
           <h2>Услуга и время</h2>
-          <p class="card-note">Ставки в пресетах примерные</p>
+          <p class="card-note">Смена услуги подставит часы и ставку</p>
           <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
         </header>
         <div class="mode-switch" id="modeSwitch" role="group" aria-label="Один заказ или проект">
@@ -235,7 +247,7 @@
 
       <section class="card" data-card="taxes">
         <header class="card-head">
-          <h2>Налог, подписки и простои</h2>
+          <h2>Налоги, подписки и простои</h2>
           <p class="card-note">Что заложить в цену</p>
           <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
         </header>
@@ -247,14 +259,6 @@
               <span class="unit">%</span>
             </div>
             <p class="help">Добавляется к цене: столько уйдёт налоговой или платформе.</p>
-          </div>
-          <div class="field">
-            <label for="nonWorkingWeeks">Нерабочих недель в году</label>
-            <div class="input-wrap">
-              <input class="input" id="nonWorkingWeeks" type="number" min="0" max="26" step="1" value="6" inputmode="numeric">
-              <span class="unit">нед</span>
-            </div>
-            <p class="help">Отпуск, праздники, болезни. Ставка растягивается на рабочие недели.</p>
           </div>
           <div class="field">
             <label for="equipment">Оборудование</label>
@@ -295,6 +299,31 @@
               <span class="unit">₽</span>
             </div>
             <p class="help">Если расчёт ниже — цена поднимется до минимума.</p>
+          </div>
+          <div class="field field--wide downtime-field">
+            <div class="downtime-head">
+              <div class="downtime-copy">
+                <label for="nonWorkingWeeks" id="downtimeLabel">Нерабочих недель в году</label>
+                <p class="help" id="downtimeHint">Отпуск, праздники, болезни. Ставка растягивается на рабочие недели.</p>
+              </div>
+              <div class="seg" role="group" aria-label="Единица измерения простоев">
+                <button class="seg-btn is-active" type="button" id="downtimeWeeksBtn" data-downtime-unit="weeks" aria-pressed="true">Недели</button>
+                <button class="seg-btn" type="button" id="downtimeDaysBtn" data-downtime-unit="days" aria-pressed="false">Дни в месяце</button>
+              </div>
+            </div>
+            <div class="downtime-controls">
+              <div class="input-wrap downtime-input">
+                <input class="input" id="nonWorkingWeeks" type="number" min="0" max="51" step="1" value="6" inputmode="decimal">
+                <span class="unit" id="downtimeUnit">нед</span>
+              </div>
+              <label class="downtime-source" for="downtimeCalendar">
+                <input type="checkbox" id="downtimeCalendar">
+                <span class="switch" aria-hidden="true"></span>
+                <span>Брать из календаря</span>
+              </label>
+              <a class="downtime-link" id="calendarLink" href="calendar.html">Открыть календарь <span aria-hidden="true">→</span></a>
+            </div>
+            <p class="downtime-readout" id="downtimeReadout">6 нед = 42 дня в году.</p>
           </div>
         </div>
 
@@ -391,8 +420,8 @@
 
   <section class="card history" id="history" data-card="history">
     <header class="card-head">
-      <h2>История заказов</h2>
-      <p class="card-note">До 200 записей. Экспорт — в файл, импорт — обратно.</p>
+      <h2>История и оплаты</h2>
+      <p class="card-note">Статусы оплат, сводка, экспорт и импорт</p>
       <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
     </header>
 
@@ -447,8 +476,8 @@
 
   <section class="card formula-card" id="formula" data-card="formula">
     <header class="card-head">
-      <h2>Формула цены</h2>
-      <p class="card-note">Каждый шаг с вашими числами — от часов до суммы на руки</p>
+      <h2>Как считается цена</h2>
+      <p class="card-note">10 шагов с вашими числами — нажмите на значение, чтобы изменить</p>
       <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
     </header>
 

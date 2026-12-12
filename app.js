@@ -165,10 +165,53 @@
     return 'кругов';
   }
 
+  function pluralDays(n) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) return 'дней';
+    if (b === 1) return 'день';
+    if (b >= 2 && b <= 4) return 'дня';
+    return 'дней';
+  }
+
+  function calendarStats(year) {
+    if (!window.PricingCalendar) return null;
+    var target = Number(year);
+    if (!isFinite(target) || target < 2000 || target > 2100) target = new Date().getFullYear();
+    try {
+      return window.PricingCalendar.stats(window.PricingCalendar.load(), target);
+    } catch (e) {
+      console.warn('Не удалось прочитать календарь', e);
+      return null;
+    }
+  }
+
+  function downtimeInfo(f) {
+    if (f.downtimeSource === 'calendar') {
+      var cs = calendarStats(f.downtimeYear);
+      if (cs) {
+        return { source: 'calendar', weeks: clamp(cs.weeks, 0, 51), days: cs.days, year: cs.year, mode: cs.mode, unit: f.downtimeUnit === 'days' ? 'days' : 'weeks' };
+      }
+      var fallbackWeeks = clamp(num(f.nonWorkingWeeks), 0, 51);
+      return { source: 'manual', weeks: fallbackWeeks, days: fallbackWeeks * 7, fallback: true, unit: f.downtimeUnit === 'days' ? 'days' : 'weeks' };
+    }
+    var weeks = clamp(num(f.nonWorkingWeeks), 0, 51);
+    return { source: 'manual', weeks: weeks, days: weeks * 7, unit: f.downtimeUnit === 'days' ? 'days' : 'weeks' };
+  }
+
+  function fmtWeeks(weeks) { return fmtNum(Math.round(weeks * 100) / 100) + ' нед'; }
+  function fmtDays(days) { return fmtNum(Math.round(days)) + ' ' + pluralDays(days); }
+
+  function downtimeBreakdownLabel(c) {
+    if (c.downtimeSource === 'calendar') return 'Простои: ' + fmtDays(c.downtimeDays) + ' из календаря';
+    if (c.downtimeUnit === 'days') return 'Простои: ' + fmtDays(c.downtimeDays) + ' в году';
+    return 'Простои: ' + fmtWeeks(c.downtimeWeeks);
+  }
+
   function defaultForm() {
     return {
       service: 'video', clientName: '', hours: 4, rate: 2500, travelHours: 1, travelCost: 500,
-      urgency: 0, revisions: 0, tax: 6, nonWorkingWeeks: 6, subsMonthly: 0, equipment: 0,
+      urgency: 0, revisions: 0, tax: 6, nonWorkingWeeks: 6, downtimeUnit: 'weeks', downtimeSource: 'manual', downtimeYear: new Date().getFullYear(), subsMonthly: 0, equipment: 0,
       ordersPerMonth: 4, goalMonthly: 40000, markup: 20, minPrice: 10000,
       internIncome: 18000, internHours: 12,
       offerDeadline: '5 рабочих дней', prepayment: 50, offerValidity: 7,
@@ -282,7 +325,8 @@
     var markup = clamp(num(f.markup), 0, 500);
     var markupAmount = cost * markup / 100;
     var base = cost + markupAmount;
-    var weeks = clamp(num(f.nonWorkingWeeks), 0, 51);
+    var downtime = downtimeInfo(f);
+    var weeks = downtime.weeks;
     var seasonFactor = 52 / (52 - weeks);
     var gross = base * seasonFactor;
     var tax = clamp(num(f.tax), 0, 60);
@@ -308,7 +352,9 @@
       taskExpenses: taskExpenses, ownExpenses: ownExpenses,
       direct: direct, orderShare: orderShare, cost: cost, markup: markup, markupAmount: markupAmount,
       subs: subs, equipment: equip, orders: orders,
-      base: base, seasonFactor: seasonFactor, gross: gross, nonWorkingWeeks: weeks, tax: tax, taxAmount: taxAmount,
+      base: base, seasonFactor: seasonFactor, gross: gross, nonWorkingWeeks: weeks, downtimeSource: downtime.source,
+      downtimeWeeks: weeks, downtimeDays: downtime.days, downtimeYear: downtime.year, downtimeMode: downtime.mode,
+      downtimeUnit: downtime.unit, downtimeFallback: !!downtime.fallback, tax: tax, taxAmount: taxAmount,
       raw: raw, minPrice: minPrice, minApplied: minApplied, price: price, income: income,
       eff: eff, goal: goal, ordersNeeded: ordersNeeded, floor: floor
     };
@@ -406,7 +452,7 @@
     if (c.orderShare > 0) bdRow(list, 'Подписки и оборудование', fmtMoney(c.orderShare));
     if (c.markupAmount > 0) bdRow(list, 'Наценка ' + fmtNum(c.markup) + '%', '+' + fmtMoney(c.markupAmount));
     if (c.taxAmount > 0) bdRow(list, 'Налог ' + fmtNum(c.tax) + '%', '+' + fmtMoney(c.taxAmount));
-    if (c.gross - c.base > 0.5) bdRow(list, 'Простои: ' + fmtNum(num(state.form.nonWorkingWeeks)) + ' нед', '+' + fmtMoney(c.gross - c.base));
+    if (c.gross - c.base > 0.5) bdRow(list, downtimeBreakdownLabel(c), '+' + fmtMoney(c.gross - c.base));
     if (c.minApplied) bdRow(list, 'Минимум (расчёт давал ' + fmtMoney(c.raw) + ')', fmtMoney(c.price));
     bdRow(list, 'Итого клиенту', fmtMoney(c.price), true);
 
@@ -474,7 +520,8 @@
       }
     }
 
-    if (node.scrollIntoView) node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var flashNode = node.id === 'downtimeCalendar' && node.closest ? (node.closest('.downtime-field') || node) : node;
+    if (flashNode.scrollIntoView) flashNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
     if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(node.tagName)) {
       window.setTimeout(function () {
@@ -482,8 +529,8 @@
       }, 280);
     }
 
-    node.classList.add('is-field-flash');
-    window.setTimeout(function () { node.classList.remove('is-field-flash'); }, 1800);
+    flashNode.classList.add('is-field-flash');
+    window.setTimeout(function () { flashNode.classList.remove('is-field-flash'); }, 1800);
   }
 
   function updateFormulaToggleLabel() {
@@ -585,15 +632,53 @@
       '(' + fmtMoney(c.workTotal) + ' + ' + fmtMoney(c.direct) + ' + ' + fmtMoney(c.orderShare) + ') = ' + fmtMoney(c.cost) + ' × (1 + ' + fmtNum(c.markup) + '%) = ' + fmtMoney(c.base),
       'Наценка применяется ко всей себестоимости: работе, расходам и доле подписок.'));
 
+    var calendarSource = c.downtimeSource === 'calendar';
+    var seasonDays = Math.round(c.downtimeDays);
+    var seasonDaysText = fmtNum(seasonDays) + ' ' + pluralDays(seasonDays);
+    var seasonRowLabel = calendarSource
+      ? 'Дней отдыха в календаре'
+      : (c.downtimeUnit === 'days' ? 'Нерабочих дней в году' : 'Нерабочих недель');
+    var seasonRowValue = calendarSource || c.downtimeUnit === 'days' ? seasonDaysText : fmtNum(c.downtimeWeeks);
+    var seasonFocus = calendarSource ? 'downtimeCalendar' : 'nonWorkingWeeks';
+    var weeksFocus = calendarSource ? 'downtimeCalendar' : 'nonWorkingWeeks';
+    var weeksLabel = calendarSource ? 'Изменить дни в календаре' : 'Изменить нерабочие недели';
+    var seasonLead = '';
+    if (calendarSource) {
+      seasonLead = formulaBtn(seasonDaysText, 'downtimeCalendar', 'Изменить дни в календаре') +
+        ' из календаря → ' + fmtPrecise(c.downtimeWeeks) + ' нед → ';
+    } else if (c.downtimeUnit === 'days') {
+      seasonLead = formulaBtn(seasonDaysText, 'nonWorkingWeeks', 'Изменить нерабочие дни') +
+        ' в году → ' + fmtPrecise(c.downtimeWeeks) + ' нед → ';
+    }
+    var seasonRows = formulaRow(seasonRowLabel, seasonRowValue, seasonFocus);
+    if (calendarSource || c.downtimeUnit === 'days') {
+      seasonRows += formulaRow('Эквивалент недель', fmtPrecise(c.downtimeWeeks));
+    }
+    seasonRows += formulaRow('Коэффициент', fmtPrecise(c.seasonFactor)) +
+      formulaRow('База с наценкой', fmtMoney(c.base)) +
+      formulaRow('С учётом простоев', fmtMoney(c.gross));
+    var seasonPlain = calendarSource
+      ? 'Календарь за ' + c.downtimeYear + ': ' + seasonDays + ' дней отдыха = ' + fmtPrecise(c.downtimeWeeks) +
+        ' нед; 52 / (52 − ' + fmtPrecise(c.downtimeWeeks) + ') = ' + fmtPrecise(c.seasonFactor) + '; ' +
+        fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = ' + fmtMoney(c.gross)
+      : (c.downtimeUnit === 'days'
+        ? seasonDays + ' дней в году = ' + fmtPrecise(c.downtimeWeeks) + ' нед; 52 / (52 − ' + fmtPrecise(c.downtimeWeeks) +
+          ') = ' + fmtPrecise(c.seasonFactor) + '; ' + fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = ' + fmtMoney(c.gross)
+        : '52 / (52 − ' + fmtNum(c.downtimeWeeks) + ') = ' + fmtPrecise(c.seasonFactor) + '; ' +
+          fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = ' + fmtMoney(c.gross));
+    var seasonMode = window.PricingCalendar && c.downtimeMode ? window.PricingCalendar.labelOfMode(c.downtimeMode) : '';
+    var seasonNote = calendarSource
+      ? 'Данные из календаря за ' + c.downtimeYear + (seasonMode ? ', режим: ' + seasonMode : '') +
+        '. Отметки работы и отдыха меняются на странице «Календарь».'
+      : (c.downtimeUnit === 'days'
+        ? 'Дни в месяце переводятся в год: 12 месяцев и 7 дней в неделе. Если не работать ' + fmtNum(c.downtimeWeeks) + ' недель, каждый заказ должен приносить больше на этот коэффициент.'
+        : 'Если не работать ' + fmtNum(c.downtimeWeeks) + ' недель в году, каждый заказ должен приносить больше на этот коэффициент.');
     steps.push(formulaStep('season', '07', 'Простои', fmtMoney(c.gross),
-      '52 / (52 − ' + formulaBtn(fmtNum(c.nonWorkingWeeks), 'nonWorkingWeeks', 'Изменить нерабочие недели') + ') = ' +
+      seasonLead + '52 / (52 − ' + formulaBtn(fmtNum(c.downtimeWeeks), weeksFocus, weeksLabel) + ') = ' +
         fmtPrecise(c.seasonFactor) + ' → ' + fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = <strong>' + fmtMoney(c.gross) + '</strong>',
-      formulaRow('Нерабочих недель', fmtNum(c.nonWorkingWeeks), 'nonWorkingWeeks') +
-        formulaRow('Коэффициент', fmtPrecise(c.seasonFactor)) +
-        formulaRow('База с наценкой', fmtMoney(c.base)) +
-        formulaRow('С учётом простоев', fmtMoney(c.gross)),
-      '52 / (52 − ' + fmtNum(c.nonWorkingWeeks) + ') = ' + fmtPrecise(c.seasonFactor) + '; ' + fmtMoney(c.base) + ' × ' + fmtPrecise(c.seasonFactor) + ' = ' + fmtMoney(c.gross),
-      'Если не работать ' + fmtNum(c.nonWorkingWeeks) + ' недель в году, каждый заказ должен приносить больше на этот коэффициент.'));
+      seasonRows,
+      seasonPlain,
+      seasonNote));
 
     steps.push(formulaStep('tax', '08', 'Налог и минимум', fmtMoney(c.price),
       fmtMoney(c.gross) + ' / (1 − ' + formulaBtn(fmtNum(c.tax), 'tax', 'Изменить налог') + '%) = ' +
@@ -637,7 +722,7 @@
     var master = 'Цена = max( мин. ' + fmtMoney(c.minPrice) + ',\n' +
       '  ((' + fmtMoney(c.workTotal) + ' работа + ' + fmtMoney(c.direct) + ' расходы + ' + fmtMoney(c.orderShare) + ' подписки)\n' +
       '   × (1 + ' + fmtNum(c.markup) + '/100)\n' +
-      '   × 52/(52 − ' + fmtNum(c.nonWorkingWeeks) + ')\n' +
+      '   × 52/(52 − ' + fmtNum(c.downtimeWeeks) + ' нед' + (c.downtimeSource === 'calendar' ? ' из календаря' : '') + ')\n' +
       '  ) / (1 − ' + fmtNum(c.tax) + '/100)\n' +
       ') = ' + fmtMoney(c.price) + '\n\n' +
       (c.project
@@ -1589,15 +1674,71 @@
       if (sub) sub.textContent = itemSubtitle(item);
     }
   }
+  function downtimeInputValue(weeks, unit) {
+    var value = unit === 'days' ? weeks * 7 / 12 : weeks;
+    return String(Math.round(value * 100) / 100);
+  }
+
+  function renderDowntimeReadout() {
+    if (!el.downtimeReadout) return;
+    var source = state.form.downtimeSource === 'calendar';
+    var unit = state.form.downtimeUnit === 'days' ? 'days' : 'weeks';
+    var weeks = clamp(num(state.form.nonWorkingWeeks), 0, 51);
+    var cs = source ? calendarStats(state.form.downtimeYear) : null;
+    if (source) {
+      if (cs) {
+        el.downtimeReadout.textContent = 'Из календаря за ' + cs.year + ': ' + fmtDays(cs.days) + ' отдыха → ' + fmtWeeks(cs.weeks) + '.';
+        if (el.downtimeHint) el.downtimeHint.textContent = 'Берём отмеченные нерабочие дни из календаря. Режим учёта можно поменять на странице «Календарь».';
+      } else {
+        el.downtimeReadout.textContent = 'Календарь недоступен — считаю по ручному значению: ' + fmtWeeks(weeks) + '.';
+        if (el.downtimeHint) el.downtimeHint.textContent = 'Не удалось прочитать календарь. Пока используется ручное значение.';
+      }
+      return;
+    }
+    el.downtimeReadout.textContent = unit === 'days'
+      ? fmtNum(weeks * 7 / 12) + ' дн/мес = ' + fmtDays(weeks * 7) + ' в году (' + fmtWeeks(weeks) + ').'
+      : fmtWeeks(weeks) + ' = ' + fmtDays(weeks * 7) + ' в году.';
+    if (el.downtimeHint) el.downtimeHint.textContent = unit === 'days'
+      ? 'Сколько дней в среднем месяце вы не работаете. Недели считаются как дни × 12 / 7.'
+      : 'Отпуск, праздники, болезни. Ставка растягивается на рабочие недели.';
+  }
+
+  function renderDowntime() {
+    if (!el.nonWorkingWeeks) return;
+    var source = state.form.downtimeSource === 'calendar';
+    var unit = state.form.downtimeUnit === 'days' ? 'days' : 'weeks';
+    var weeks = clamp(num(state.form.nonWorkingWeeks), 0, 51);
+    var cs = source ? calendarStats(state.form.downtimeYear) : null;
+    var shownWeeks = cs ? clamp(cs.weeks, 0, 51) : weeks;
+    if (el.downtimeLabel) el.downtimeLabel.textContent = unit === 'days' ? 'Нерабочих дней в месяце' : 'Нерабочих недель в году';
+    if (el.downtimeUnit) el.downtimeUnit.textContent = unit === 'days' ? 'дн/мес' : 'нед';
+    el.nonWorkingWeeks.min = '0';
+    el.nonWorkingWeeks.max = unit === 'days' ? '31' : '51';
+    el.nonWorkingWeeks.step = '0.5';
+    el.nonWorkingWeeks.value = downtimeInputValue(shownWeeks, unit);
+    el.nonWorkingWeeks.disabled = source;
+    if (el.downtimeCalendar) el.downtimeCalendar.checked = source;
+    if (el.downtimeWeeksBtn) {
+      el.downtimeWeeksBtn.classList.toggle('is-active', unit === 'weeks');
+      el.downtimeWeeksBtn.setAttribute('aria-pressed', unit === 'weeks' ? 'true' : 'false');
+    }
+    if (el.downtimeDaysBtn) {
+      el.downtimeDaysBtn.classList.toggle('is-active', unit === 'days');
+      el.downtimeDaysBtn.setAttribute('aria-pressed', unit === 'days' ? 'true' : 'false');
+    }
+    renderDowntimeReadout();
+  }
+
   function renderForm() {
     var keys = ['service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
-      'tax', 'nonWorkingWeeks', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
+      'tax', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
       'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'offerClient', 'performer', 'contacts'];
     keys.forEach(function (key) {
       var node = $(key);
       if (!node) return;
       node.value = state.form[key] == null ? '' : String(state.form[key]);
     });
+    renderDowntime();
 
     var project = isProject() && state.tasks.length > 0;
     if (project) {
@@ -1639,7 +1780,7 @@
 
   function bindFields() {
     var numeric = ['hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
-      'tax', 'nonWorkingWeeks', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
+      'tax', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
       'internIncome', 'internHours', 'prepayment', 'offerValidity'];
 
     numeric.forEach(function (key) {
@@ -1652,6 +1793,60 @@
         recalc();
         scheduleSave();
       });
+    });
+
+    if (el.nonWorkingWeeks) {
+      el.nonWorkingWeeks.addEventListener('input', function () {
+        if (el.nonWorkingWeeks.disabled) return;
+        var value = Math.max(0, num(el.nonWorkingWeeks.value));
+        var weeks = state.form.downtimeUnit === 'days' ? value * 12 / 7 : value;
+        state.form.nonWorkingWeeks = clamp(weeks, 0, 51);
+        renderDowntimeReadout();
+        recalc();
+        scheduleSave();
+      });
+      el.nonWorkingWeeks.addEventListener('change', function () {
+        if (el.nonWorkingWeeks.disabled) return;
+        var value = Math.max(0, num(el.nonWorkingWeeks.value));
+        state.form.nonWorkingWeeks = clamp(state.form.downtimeUnit === 'days' ? value * 12 / 7 : value, 0, 51);
+        renderDowntime();
+        recalc();
+        scheduleSave();
+      });
+    }
+
+    if (el.downtimeCalendar) {
+      el.downtimeCalendar.addEventListener('change', function () {
+        state.form.downtimeSource = el.downtimeCalendar.checked ? 'calendar' : 'manual';
+        renderDowntime();
+        recalc();
+        scheduleSave();
+      });
+    }
+
+    [['downtimeWeeksBtn', 'weeks'], ['downtimeDaysBtn', 'days']].forEach(function (pair) {
+      var button = el[pair[0]];
+      if (!button) return;
+      button.addEventListener('click', function () {
+        state.form.downtimeUnit = pair[1];
+        renderDowntime();
+        recalc();
+        scheduleSave();
+      });
+    });
+
+    window.addEventListener('storage', function (event) {
+      if (event.key === 'pricing-calendar-v1' && state.form.downtimeSource === 'calendar') {
+        renderDowntime();
+        recalc();
+      }
+    });
+
+    window.addEventListener('pageshow', function () {
+      if (state.form.downtimeSource === 'calendar') {
+        renderDowntime();
+        recalc();
+      }
     });
 
     el.clientName.addEventListener('input', function () {
@@ -2805,7 +3000,7 @@
   function collectEls() {
     var ids = ['saveStatus', 'resetBtn', 'service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost',
       'urgency', 'revisions', 'items', 'itemsEmpty', 'addToolBtn', 'addMoneyBtn', 'catalog', 'toolsList',
-      'addToolDefBtn', 'tax', 'nonWorkingWeeks', 'subsMonthly', 'equipment', 'ordersPerMonth', 'goalMonthly',
+      'addToolDefBtn', 'tax', 'nonWorkingWeeks', 'downtimeLabel', 'downtimeUnit', 'downtimeReadout', 'downtimeHint', 'downtimeCalendar', 'downtimeWeeksBtn', 'downtimeDaysBtn', 'calendarLink', 'subsMonthly', 'equipment', 'ordersPerMonth', 'goalMonthly',
       'markup', 'minPrice', 'internDetails', 'internIncome', 'internHours', 'floorHint', 'priceValue',
       'priceBadge', 'priceHint', 'kpiIncome', 'kpiRate', 'kpiOrders', 'detailsList', 'bdIncome', 'summaryHint', 'sumBadge',
       'tasksLine', 'saveBtn', 'offerBtn', 'copyBtn', 'scrollHistoryBtn', 'goalLine', 'goalSub', 'rateChip', 'floorNote', 'exportCsvBtn',
@@ -2819,9 +3014,29 @@
     ids.forEach(function (id) { el[id] = $(id); });
   }
 
+  function applyDowntimeQuery() {
+    var changed = false;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('downtime') === 'calendar' && state.form.downtimeSource !== 'calendar') {
+        state.form.downtimeSource = 'calendar';
+        changed = true;
+      }
+      var year = Number(params.get('year'));
+      if (isFinite(year) && year >= 2000 && year <= 2100 && Math.round(year) !== Number(state.form.downtimeYear)) {
+        state.form.downtimeYear = Math.round(year);
+        changed = true;
+      }
+    } catch (e) {
+      console.warn('Не удалось прочитать параметры адреса', e);
+    }
+    if (changed) scheduleSave();
+  }
+
   function init() {
     collectEls();
     loadLocal();
+    applyDowntimeQuery();
     applyCollapsed();
     applyQuickMode();
     applyModeToUI();

@@ -9,24 +9,29 @@
 <style>
   :root {
     --paper: #FFFFFF;
-    --bg: #EFEEE9;
-    --ink: #18181B;
-    --ink-soft: #3F3F46;
-    --muted: #71717A;
-    --line: #E4E4E7;
-    --line-strong: #D4D4D8;
+    --bg: #F4F2EF;
+    --surface-2: #F4F2EF;
+    --ink: #1C1917;
+    --ink-soft: #44403C;
+    --muted: #6F6A65;
+    --line: #E7E3DE;
+    --line-strong: #D6D0C9;
     --accent: #2563EB;
-    --accent-soft: #EFF4FF;
-    --dark: #18181B;
-    --on-dark: #FAFAFA;
-    --on-dark-muted: #A1A1AA;
-    --on-dark-line: rgba(255, 255, 255, 0.14);
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
+    --accent-strong: #1D4ED8;
+    --accent-soft: #EEF4FF;
+    --dark: #1C1917;
+    --on-dark: #FAF9F7;
+    --on-dark-muted: #A8A29E;
+    --on-dark-line: rgba(250, 249, 247, 0.14);
+    --radius-xs: 6px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
     --radius-full: 999px;
-    --shadow: 0 30px 70px rgba(24, 24, 27, 0.13), 0 2px 6px rgba(24, 24, 27, 0.05);
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --bg-glass: rgba(244, 242, 239, 0.88);
+    --shadow: 0 24px 60px rgba(28, 25, 23, 0.10), 0 2px 6px rgba(28, 25, 23, 0.04);
+    --font: "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", Roboto, Arial, sans-serif;
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -38,15 +43,14 @@
     flex-direction: column;
     align-items: center;
     padding: 28px 20px 64px;
-    background-color: var(--bg);
-    background-image: radial-gradient(rgba(24, 24, 27, 0.055) 0.8px, transparent 0.8px);
-    background-size: 22px 22px;
+    background: var(--bg);
     color: var(--ink);
     font-family: var(--font);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
+  h1, h2, h3 { font-family: var(--font-display); }
   h1, h2, h3, p, ol, ul { margin: 0; }
   button { font: inherit; cursor: pointer; }
   a { color: var(--accent); }
@@ -62,8 +66,8 @@
     top: 12px;
     z-index: 5;
     padding: 6px;
-    border-radius: var(--radius-full);
-    background: rgba(239, 238, 233, 0.86);
+    border-radius: var(--radius-sm);
+    background: var(--bg-glass);
     backdrop-filter: saturate(180%) blur(10px);
   }
   .back-link {
@@ -72,7 +76,7 @@
     gap: 6px;
     min-height: 36px;
     padding: 0 12px;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-sm);
     color: var(--muted);
     text-decoration: none;
     font-size: 13px;
@@ -84,25 +88,26 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 36px;
+    height: 38px;
     padding: 0 14px;
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-sm);
     background: var(--paper);
     color: var(--ink);
     font-size: 13px;
-    font-weight: 550;
+    font-weight: 600;
+    text-decoration: none;
     white-space: nowrap;
     transition: background 120ms ease, border-color 120ms ease;
   }
-  .btn:hover { background: #F4F4F5; border-color: #B4B4BB; }
+  .btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
   .btn-primary { background: var(--dark); border-color: var(--dark); color: var(--on-dark); }
-  .btn-primary:hover { background: #27272A; border-color: #27272A; }
+  .btn-primary:hover { background: var(--ink-soft); border-color: var(--ink-soft); }
 
   .sheet {
     width: min(820px, 100%);
     background: var(--paper);
-    border-radius: 3px;
+    border-radius: var(--radius-md);
     padding: 54px 60px 40px;
     box-shadow: var(--shadow);
     position: relative;
@@ -112,9 +117,10 @@
     position: absolute;
     top: 0;
     left: 60px;
-    right: 60px;
+    width: 56px;
     height: 3px;
-    background: linear-gradient(90deg, var(--accent), rgba(37, 99, 235, 0.18) 55%, transparent);
+    border-radius: 0 0 3px 3px;
+    background: var(--accent);
   }
 
   .doc-head {
@@ -133,7 +139,7 @@
     flex: 0 0 auto;
     display: grid;
     place-items: center;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: var(--dark);
     color: var(--on-dark);
     font-size: 18px;
@@ -141,7 +147,6 @@
     line-height: 1;
   }
   .brand-title { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
-  .brand-sub { margin-top: 3px; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
   .doc-meta { text-align: right; flex: 0 0 auto; }
   .doc-date { font-size: 13px; font-weight: 550; }
   .doc-status {
@@ -150,7 +155,7 @@
     padding: 4px 9px;
     border: 1px solid var(--line);
     border-radius: var(--radius-full);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -178,7 +183,7 @@
   }
   .price-main { min-width: 0; }
   .panel-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 550;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -203,9 +208,9 @@
     padding-left: 28px;
     border-left: 1px solid var(--on-dark-line);
   }
-  .prepay-label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-dark-muted); }
+  .prepay-label { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-dark-muted); }
   .prepay-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .prepay-note { font-size: 11px; color: var(--on-dark-muted); }
+  .prepay-note { font-size: 12px; color: var(--on-dark-muted); }
 
   .terms { padding: 26px 0 4px; }
   .terms-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -217,7 +222,7 @@
   }
   .term-label {
     display: block;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -233,8 +238,8 @@
     gap: 16px;
     margin-bottom: 12px;
   }
-  .section h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
-  .section-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .section h2 { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+  .section-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
   .scope { list-style: none; counter-reset: scope; }
   .scope li {
     position: relative;
@@ -249,7 +254,7 @@
     position: absolute;
     left: 0;
     top: 13px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 650;
     color: var(--accent);
     font-variant-numeric: tabular-nums;
@@ -262,7 +267,7 @@
     padding: 6px 10px;
     border-radius: var(--radius-full);
     background: var(--accent-soft);
-    color: #1D4ED8;
+    color: var(--accent-strong);
     font-size: 12px;
     line-height: 1.25;
   }
@@ -271,7 +276,7 @@
     margin-top: 28px;
     padding: 14px 16px;
     border-left: 3px solid var(--accent);
-    background: #F8FAFF;
+    background: var(--surface-2);
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
     font-size: 12px;
     line-height: 1.55;
@@ -290,12 +295,12 @@
     border-top: 1px solid var(--line);
     break-inside: avoid;
   }
-  .foot-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .foot-label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   .performer { margin-top: 3px; font-size: 14px; font-weight: 600; }
   .contacts { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
-  .foot-right { text-align: right; flex: 0 0 auto; }
+  .foot-right { text-align: right; flex: 0 0 auto; margin-left: auto; }
   .validity { font-size: 12px; color: var(--ink-soft); }
-  .made-with { margin-top: 4px; font-size: 10px; color: var(--muted); }
+  .made-with { margin-top: 4px; font-size: 12px; color: var(--muted); }
 
   .empty-state {
     width: min(620px, 100%);
@@ -307,7 +312,7 @@
     text-align: center;
   }
   .empty-state h1 { font-size: 24px; letter-spacing: -0.02em; }
-  .empty-state p { margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .empty-state p { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.55; }
   .empty-state a { display: inline-flex; margin-top: 18px; }
 
   .toast {
@@ -334,11 +339,10 @@
     .toolbar { top: 6px; border-radius: var(--radius-md); padding: 5px; }
     .back-link { padding: 0 8px; font-size: 12px; }
     .toolbar-actions { gap: 6px; }
-    .btn { height: 34px; padding: 0 11px; font-size: 12px; }
+    .btn { height: 36px; padding: 0 12px; font-size: 13px; }
     .sheet { padding: 30px 22px 28px; }
-    .sheet::before { left: 22px; right: 22px; }
+    .sheet::before { left: 22px; }
     .doc-head { gap: 14px; padding-bottom: 22px; }
-    .brand-sub { display: none; }
     .doc-meta { text-align: right; }
     .doc-intro { padding: 24px 0 20px; }
     .client-name { font-size: 26px; }
@@ -349,8 +353,14 @@
     .prepay { flex: none; padding-left: 0; padding-top: 16px; border-left: 0; border-top: 1px solid var(--on-dark-line); }
     .terms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .doc-foot { flex-direction: column; align-items: flex-start; gap: 16px; }
-    .foot-right { text-align: left; }
+    .foot-right { text-align: left; margin-left: 0; }
     .made-with { display: none; }
+  }
+
+  @media (max-width: 560px) {
+    .toolbar { flex-wrap: wrap; row-gap: 8px; }
+    .toolbar-actions { width: 100%; }
+    .toolbar-actions .btn { flex: 1; }
   }
 
   @media (max-width: 380px) {
@@ -393,7 +403,6 @@
       <span class="brand-mark" id="brandMark" aria-hidden="true">₽</span>
       <div class="brand-text">
         <p class="brand-title" id="brandTitle">Смета</p>
-        <p class="brand-sub" id="brandSub">Коммерческое предложение</p>
       </div>
     </div>
     <div class="doc-meta">
@@ -443,9 +452,9 @@
   </section>
 
   <footer class="doc-foot">
-    <div>
+    <div class="foot-left" id="performerBlock" hidden>
       <p class="foot-label">Исполнитель</p>
-      <p class="performer" id="performerName">Исполнитель</p>
+      <p class="performer" id="performerName"></p>
       <p class="contacts" id="performerContacts" hidden></p>
     </div>
     <div class="foot-right">
@@ -581,7 +590,6 @@
     document.title = 'Смета' + (data.c ? ' — ' + client : '');
     $('brandTitle').textContent = performer || 'Смета';
     $('brandMark').textContent = performer ? initials(performer) : '₽';
-    $('brandSub').textContent = performer ? 'Смета · коммерческое предложение' : 'Коммерческое предложение';
     $('docDate').textContent = longDate(date);
     $('clientName').textContent = client;
     $('serviceName').textContent = service;
@@ -652,7 +660,8 @@
     });
     $('includesSection').hidden = !includesList.children.length;
 
-    $('performerName').textContent = performer || 'Частный исполнитель';
+    $('performerBlock').hidden = !performer;
+    $('performerName').textContent = performer;
     var contacts = $('performerContacts');
     var contactText = String(data.ct || '').trim();
     contacts.textContent = contactText;

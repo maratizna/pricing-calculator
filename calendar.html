@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Календарь простоев — Калькулятор цен</title>
+<meta name="description" content="График работы, отметки отдыха и расчёт простоев для цены. Календарь сохраняется в браузере.">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="calendar.css">
+<script src="calendar-data.js" defer></script>
+<script src="calendar.js" defer></script>
+</head>
+<body class="cal-page">
+
+<header class="topbar">
+  <a class="brand" href="index.html" aria-label="Калькулятор цен — на главную">
+    <span class="brand-mark" aria-hidden="true">₽</span>
+    <span class="brand-name">Калькулятор цен</span>
+  </a>
+  <nav class="topnav" aria-label="Разделы">
+    <a href="index.html">Расчёт</a>
+    <a href="calendar.html" class="is-active" aria-current="page">Календарь</a>
+    <a href="index.html#history">История</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="save-status" id="calStatus" aria-live="polite">Хранится в браузере</span>
+    <a class="btn btn-ghost btn-small" href="index.html">В расчёт</a>
+  </div>
+</header>
+
+<main class="cal-shell">
+  <aside class="cal-side" aria-label="Настройки графика">
+    <section class="cal-panel cal-mini">
+      <div class="mini-head">
+        <button class="icon-btn mini-nav" type="button" id="miniPrev" aria-label="Предыдущий месяц в мини-календаре">←</button>
+        <span id="miniTitle">Декабрь 2026</span>
+        <button class="icon-btn mini-nav" type="button" id="miniNext" aria-label="Следующий месяц в мини-календаре">→</button>
+      </div>
+      <div class="mini-weekdays" aria-hidden="true">
+        <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+      </div>
+      <div class="mini-grid" id="miniGrid"></div>
+    </section>
+
+    <section class="cal-panel">
+      <div class="panel-head">
+        <h2>Мой график</h2>
+        <span class="panel-badge">шаблон</span>
+      </div>
+      <p class="panel-help">В какие дни вы обычно работаете. Отметки в календаре важнее шаблона.</p>
+      <div class="weekday-picker" id="weekdayPicker" role="group" aria-label="Рабочие дни недели"></div>
+      <p class="mini-note" id="workdaysNote">5 рабочих дней в неделе.</p>
+    </section>
+
+    <section class="cal-summary" aria-live="polite">
+      <p class="summary-kicker">Простои за <span id="summaryYear">2026</span></p>
+      <p class="summary-value"><strong id="sumDays">0</strong><span id="sumDaysWord">дней</span></p>
+      <a class="btn btn-primary btn-block" href="index.html?downtime=calendar#calc">Использовать в расчёте</a>
+      <div class="summary-rows">
+        <div><span>Эквивалент</span><b id="sumWeeks">0 нед</b></div>
+        <div><span>Коэффициент</span><b id="sumFactor">×1,00</b></div>
+        <div><span>Рабочих дней по графику</span><b id="sumWorkdays">0</b></div>
+      </div>
+      <p class="summary-hint" id="sumHint">Пока нет отметок. Отметьте дни отдыха — они попадут в расчёт цены.</p>
+      <a class="summary-link" href="index.html">Вернуться в калькулятор</a>
+    </section>
+
+    <section class="cal-panel">
+      <h2>Что считать простоем</h2>
+      <div class="mode-list" id="modeList" role="radiogroup" aria-label="Режим учёта простоев"></div>
+      <p class="panel-help mode-hint" id="modeHint"></p>
+    </section>
+  </aside>
+
+  <section class="cal-main" aria-labelledby="calTitle">
+    <header class="cal-toolbar">
+      <div class="cal-heading">
+        <p class="kicker">Планирование</p>
+        <h1 id="calTitle">Декабрь 2026</h1>
+        <p class="cal-sub">Отметьте, когда работали или отдыхали. Неотмеченные дни не считаются.</p>
+      </div>
+      <div class="cal-controls">
+        <button class="icon-btn cal-nav" type="button" id="prevMonth" aria-label="Предыдущий месяц">←</button>
+        <button class="btn btn-ghost btn-small" type="button" id="todayBtn">Сегодня</button>
+        <button class="icon-btn cal-nav" type="button" id="nextMonth" aria-label="Следующий месяц">→</button>
+      </div>
+    </header>
+
+    <section class="cal-panel cal-day-panel">
+      <div class="day-head">
+        <div>
+          <p class="day-kicker" id="dayKicker">Сегодня</p>
+          <h2 id="dayTitle">12 декабря</h2>
+          <p class="day-weekday" id="dayWeekday">суббота</p>
+        </div>
+        <span class="plan-badge" id="dayPlan">по графику: отдых</span>
+      </div>
+      <div class="day-actions" id="dayActions" role="group" aria-label="Отметка дня">
+        <button class="day-mark is-work" type="button" data-mark="work">Работал</button>
+        <button class="day-mark is-off" type="button" data-mark="off">Отдыхал</button>
+        <button class="day-mark is-clear" type="button" data-mark="">Не отмечено</button>
+      </div>
+      <p class="panel-help" id="dayNote">Неотмеченный день не считается простоем.</p>
+    </section>
+
+    <div class="cal-card">
+      <div class="cal-legend" aria-label="Обозначения">
+        <span class="legend-item"><span class="legend-dot is-plan"></span>рабочий день по графику</span>
+        <span class="legend-item"><span class="legend-mark is-work">работал</span></span>
+        <span class="legend-item"><span class="legend-mark is-off">отдых</span></span>
+        <span class="legend-note">Клик — выбрать день</span>
+      </div>
+      <div class="cal-weekdays" aria-hidden="true">
+        <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span>
+      </div>
+      <div class="cal-grid" id="calGrid" role="group" aria-label="Календарь месяца"></div>
+    </div>
+
+    <p class="cal-footnote">График и отметки сохраняются в этом браузере. В калькуляторе включите «Брать из календаря» в блоке простоев.</p>
+  </section>
+</main>
+
+<div class="toast" id="calToast" role="status" aria-live="polite"></div>
+</body>
+</html>
