@@ -309,29 +309,31 @@
     </div>
 
     <aside class="col-side">
-      <section class="card card-dark" data-card="breakdown">
-        <header class="card-head card-head--dark">
-          <h2>Из чего цена</h2>
-          <span class="hint-dark" id="sumBadge">себестоимость + наценка</span>
-          <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
-        </header>
-        <dl class="breakdown" id="detailsList"></dl>
-        <div class="breakdown-total">
-          <span>На руки</span>
-          <strong id="bdIncome">0 ₽</strong>
-        </div>
-        <p class="dark-note" id="tasksLine" hidden></p>
-        <p class="dark-note" id="summaryHint">Цена — это работа плюс прямые расходы, наценка, налог и простои. Минимум поднимает итог, если вышло слишком дёшево.</p>
-      </section>
+      <div class="side-sticky">
+        <section class="card card-dark" data-card="breakdown">
+          <header class="card-head card-head--dark">
+            <h2>Из чего цена</h2>
+            <span class="hint-dark" id="sumBadge">себестоимость + наценка</span>
+            <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
+          </header>
+          <dl class="breakdown" id="detailsList"></dl>
+          <div class="breakdown-total">
+            <span>На руки</span>
+            <strong id="bdIncome">0 ₽</strong>
+          </div>
+          <p class="dark-note" id="tasksLine" hidden></p>
+          <p class="dark-note" id="summaryHint">Цена — это работа плюс прямые расходы, наценка, налог и простои. Минимум поднимает итог, если вышло слишком дёшево.</p>
+        </section>
 
-      <section class="card">
-        <button class="btn btn-primary btn-block" type="button" id="saveBtn">Сохранить в историю</button>
-        <button class="btn btn-ghost btn-block client-offer-btn" type="button" id="offerBtn">Смета для клиента</button>
-        <div class="row-actions row-actions--split">
-          <button class="btn btn-ghost btn-small" type="button" id="copyBtn">Копировать расчёт</button>
-          <button class="btn btn-ghost btn-small" type="button" id="scrollHistoryBtn">История</button>
-        </div>
-      </section>
+        <section class="card">
+          <button class="btn btn-primary btn-block" type="button" id="saveBtn">Сохранить в историю</button>
+          <button class="btn btn-ghost btn-block client-offer-btn" type="button" id="offerBtn">Смета для клиента</button>
+          <div class="row-actions row-actions--split">
+            <button class="btn btn-ghost btn-small" type="button" id="copyBtn">Копировать расчёт</button>
+            <button class="btn btn-ghost btn-small" type="button" id="scrollHistoryBtn">История</button>
+          </div>
+        </section>
+      </div>
 
       <section class="card side-goal" data-card="goal">
         <header class="card-head">

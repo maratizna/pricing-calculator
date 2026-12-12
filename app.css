@@ -241,6 +241,20 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 
 .col-form, .col-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 
+/* Правая колонка: цена и действия остаются на виду, пока идёт форма.
+   Липнет на 20px ниже шапки и отпускает перед историей. */
+.col-side { align-self: stretch; }
+
+.side-sticky {
+  position: sticky;
+  top: calc(64px + 20px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  background: var(--bg);
+}
+
 /* ---------- карточки ---------- */
 .card {
   background: var(--surface);
@@ -699,6 +713,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .history { grid-column: auto; }
+  .side-sticky { position: static; background: none; }
 }
 
 @media (max-width: 720px) {
