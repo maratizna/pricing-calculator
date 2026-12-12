@@ -241,18 +241,62 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 
 .col-form, .col-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 
-/* Правая колонка: цена и действия остаются на виду, пока идёт форма.
-   Липнет на 20px ниже шапки и отпускает перед историей. */
-.col-side { align-self: stretch; }
-
-.side-sticky {
+/* Правая колонка целиком — цена, действия и ориентир — остаётся на виду,
+   пока идёт форма. Липнет на 20px ниже шапки и отпускает перед историей.
+   На невысоких экранах колонка прокручивается внутри, чтобы низ не терялся. */
+.col-side {
   position: sticky;
   top: calc(64px + 20px);
+  align-self: start;
   z-index: 5;
+  max-height: calc(100vh - 64px - 20px - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.col-side > * { flex: 0 0 auto; }
+
+.col-side::-webkit-scrollbar { width: 6px; }
+.col-side::-webkit-scrollbar-track { background: transparent; }
+.col-side::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: var(--radius-full); }
+
+.side-sticky {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   background: var(--bg);
+}
+
+/* Компактнее обычных карточек: вся колонка должна помещаться на ноутбучном
+   экране, не превращаясь в длинную простыню. */
+@media (min-width: 901px) {
+  .side-sticky { gap: 16px; }
+  .side-sticky .card { padding: 16px 20px; }
+  .side-sticky .card-head { margin-bottom: 14px; }
+  .side-sticky .bd-row { padding: 6px 0; }
+  .side-sticky .breakdown-total { margin-top: 10px; padding-top: 10px; }
+  .side-sticky .dark-note { margin-top: 10px; }
+  .side-sticky .row-actions { margin-top: 10px; }
+  .side-sticky .client-offer-btn { margin-top: 6px; }
+  .side-sticky .side-goal h2 { margin-bottom: 8px; }
+  .side-sticky .floor-row { margin-top: 12px; padding-top: 10px; }
+}
+
+/* На невысоком экране убираем пояснение и поджимаем отступы, чтобы вся
+   колонка с «Ориентиром» помещалась без внутренней прокрутки. */
+@media (min-width: 901px) and (max-height: 875px) {
+  .side-sticky { gap: 12px; }
+  .side-sticky .card { padding: 12px 16px; }
+  .side-sticky .card-head { margin-bottom: 10px; }
+  .side-sticky .bd-row { padding: 5px 0; }
+  .side-sticky .breakdown-total { margin-top: 8px; padding-top: 8px; }
+  .side-sticky .dark-note { display: none; }
+  .side-sticky .row-actions { margin-top: 8px; }
+  .side-sticky .client-offer-btn { margin-top: 4px; }
+  .side-sticky .side-goal h2 { margin-bottom: 6px; }
+  .side-sticky .floor-row { margin-top: 8px; padding-top: 8px; }
 }
 
 /* ---------- карточки ---------- */
@@ -713,7 +757,8 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .history { grid-column: auto; }
-  .side-sticky { position: static; background: none; }
+  .col-side { position: static; align-self: stretch; max-height: none; overflow: visible; z-index: auto; }
+  .side-sticky { background: none; }
 }
 
 @media (max-width: 720px) {
