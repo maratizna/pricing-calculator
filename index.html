@@ -18,6 +18,7 @@
   </div>
   <div class="topbar-right">
     <span class="save-status" id="saveStatus">Черновик сохранён</span>
+    <button class="btn btn-ghost btn-small quick-toggle" type="button" id="quickModeBtn" aria-pressed="false">Быстро</button>
     <button class="btn btn-ghost btn-small" type="button" id="resetBtn">Сбросить</button>
   </div>
 </header>
@@ -137,7 +138,7 @@
               <span class="unit">₽</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field quick-extra">
             <label for="urgency">Срочность</label>
             <div class="input-wrap">
               <input class="input" id="urgency" type="number" min="0" step="5" value="0" inputmode="decimal">
@@ -145,7 +146,7 @@
             </div>
             <p class="help">Надбавка к работе: срочный заказ, ночь, выходной.</p>
           </div>
-          <div class="field">
+          <div class="field quick-extra">
             <label for="revisions">Правки и итерации</label>
             <div class="input-wrap">
               <input class="input" id="revisions" type="number" min="0" step="1" value="0" inputmode="numeric">
@@ -154,6 +155,39 @@
             <p class="help">Каждый круг — ещё ставка за час.</p>
           </div>
         </div>
+
+        <details class="details details--light offer-settings" id="offerDetails">
+          <summary>Условия для сметы</summary>
+          <p class="help">Эти данные попадут в ссылку и PDF для клиента. Правки берутся из поля «Правки и итерации».</p>
+          <div class="grid2">
+            <div class="field">
+              <label for="offerDeadline">Срок выполнения</label>
+              <input class="input" id="offerDeadline" type="text" placeholder="Например, 5 рабочих дней" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="prepayment">Предоплата</label>
+              <div class="input-wrap">
+                <input class="input" id="prepayment" type="number" min="0" max="100" step="5" value="50" inputmode="decimal">
+                <span class="unit">%</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="offerValidity">Смета действует</label>
+              <div class="input-wrap">
+                <input class="input" id="offerValidity" type="number" min="1" max="365" step="1" value="7" inputmode="numeric">
+                <span class="unit">дн</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="performer">Исполнитель</label>
+              <input class="input" id="performer" type="text" placeholder="Имя или студия" autocomplete="off">
+            </div>
+            <div class="field field--wide">
+              <label for="contacts">Контакты в смете</label>
+              <input class="input" id="contacts" type="text" placeholder="Telegram, телефон или почта" autocomplete="off">
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="card" id="tasksCard" data-card="tasks" hidden>
@@ -358,6 +392,24 @@
       <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
     </header>
 
+    <div class="month-summary" id="monthSummary">
+      <div class="month-summary-head">
+        <div>
+          <p class="month-kicker">Сводка за месяц</p>
+          <h3 class="month-label" id="monthLabel">—</h3>
+        </div>
+        <select class="select month-select" id="summaryMonth" aria-label="Выберите месяц сводки"></select>
+      </div>
+      <dl class="month-grid">
+        <div><dt>Выставлено</dt><dd id="monthBilled">0 ₽</dd></div>
+        <div><dt>Получено</dt><dd id="monthReceived">0 ₽</dd></div>
+        <div><dt>Ждём</dt><dd id="monthPending">0 ₽</dd></div>
+        <div><dt>Заказов</dt><dd id="monthCount">0</dd></div>
+      </dl>
+      <div class="month-bar" aria-hidden="true"><span id="monthBar"></span></div>
+      <p class="month-note" id="monthNote">Оплаты отмечаются прямо в таблице ниже.</p>
+    </div>
+
     <div class="history-actions">
       <button class="btn btn-ghost btn-small" type="button" id="exportCsvBtn">Экспорт CSV</button>
       <button class="btn btn-ghost btn-small" type="button" id="exportJsonBtn">Скачать JSON</button>
@@ -377,6 +429,7 @@
             <th scope="col">Услуга</th>
             <th scope="col">Часы</th>
             <th scope="col">Цена</th>
+            <th scope="col">Оплата</th>
             <th scope="col">На руки</th>
             <th scope="col">₽/ч</th>
             <th scope="col" aria-label="Действия"></th>

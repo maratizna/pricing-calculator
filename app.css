@@ -370,6 +370,12 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 
 .input:hover, .select:hover { border-color: #B4B4BB; }
 
+.input:disabled, .select:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .input:focus, .select:focus {
   outline: none;
   border-color: var(--accent);
@@ -1126,4 +1132,231 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .sub-row-task .task-sum { grid-area: sum; align-self: center; }
   .sub-row-task .icon-btn { grid-area: del; justify-self: end; }
   .card-head .card-note { display: none; }
+}
+
+/* ---------- доп. расходы задач ---------- */
+.task-expense-chip {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.task-expense-chip:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--ink); }
+.task-expense-chip.has-value {
+  background: var(--success-soft);
+  border-color: #BBF7D0;
+  color: var(--success);
+}
+.task-expense-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--success);
+}
+.task-expenses {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.task-expenses-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.task-expenses-head strong {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.task-expense-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 32px;
+  gap: 8px;
+  align-items: center;
+}
+.task-expense-row .input { height: 34px; font-size: var(--text-base); }
+.task-expense-row .input-wrap .input { padding-right: 28px; }
+.task-expense-row .unit { right: 8px; font-size: var(--text-sm); }
+.task-expense-add { align-self: flex-start; margin-top: 2px; }
+
+/* ---------- условия для сметы ---------- */
+.offer-settings { margin-top: 18px; }
+.offer-settings .help { margin: 2px 0 10px; }
+.field--wide { grid-column: 1 / -1; }
+
+/* ---------- сводка оплат за месяц ---------- */
+.month-summary {
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+.month-summary-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.month-kicker {
+  margin-bottom: 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.month-label {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.month-select {
+  width: auto;
+  min-width: 150px;
+  height: 34px;
+  padding: 0 30px 0 10px;
+  font-size: var(--text-sm);
+  background: var(--surface);
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+}
+.month-grid div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.month-grid dt { font-size: var(--text-sm); color: var(--muted); }
+.month-grid dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.month-grid div:nth-child(2) dd { color: var(--success); }
+.month-grid div:nth-child(3) dd { color: var(--warning); }
+.month-bar {
+  height: 6px;
+  margin-top: 14px;
+  border-radius: var(--radius-full);
+  background: var(--line);
+  overflow: hidden;
+}
+.month-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--success);
+  transition: width var(--dur) var(--ease);
+}
+.month-note {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* ---------- статусы оплат в истории ---------- */
+.pay-cell { min-width: 150px; }
+.pay-wrap { display: flex; flex-direction: column; gap: 5px; }
+.status-select {
+  width: auto;
+  min-width: 118px;
+  height: 30px;
+  padding: 0 26px 0 9px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  color: var(--ink-soft);
+  background-color: var(--surface);
+  cursor: pointer;
+}
+.status-select.is-pending {
+  background: var(--warning-soft);
+  border-color: #FDE68A;
+  color: var(--warning);
+}
+.status-select.is-partial {
+  background: var(--accent-soft);
+  border-color: #BFDBFE;
+  color: var(--accent);
+}
+.status-select.is-paid {
+  background: var(--success-soft);
+  border-color: #BBF7D0;
+  color: var(--success);
+}
+.status-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.paid-wrap { width: 120px; }
+.paid-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 24px 0 8px;
+  font-size: var(--text-sm);
+  text-align: right;
+}
+.paid-wrap .unit { right: 8px; font-size: var(--text-sm); }
+
+/* ---------- мобильный быстрый режим ---------- */
+.quick-toggle { display: none; }
+
+@media (max-width: 720px) {
+  .quick-toggle { display: inline-flex; }
+
+  .month-summary { padding: 14px; }
+  .month-summary-head { align-items: stretch; }
+  .month-select { width: 100%; }
+  .month-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .month-grid dd { font-size: var(--text-md); }
+
+  .history-table { min-width: 760px; }
+
+  .task-expense-row { grid-template-columns: minmax(0, 1fr) 92px 32px; }
+
+  body.quick-mode .hero-sub,
+  body.quick-mode .mode-switch,
+  body.quick-mode #tasksCard,
+  body.quick-mode [data-card="expenses"],
+  body.quick-mode [data-card="taxes"],
+  body.quick-mode [data-card="goal"],
+  body.quick-mode #history,
+  body.quick-mode .footer,
+  body.quick-mode .offer-settings,
+  body.quick-mode .quick-extra,
+  body.quick-mode #scrollHistoryBtn { display: none !important; }
+
+  /* В проекте задачи — единственное место, где задаются часы и ставка:
+     в быстром режиме оставляем их на экране. */
+  body.quick-mode.is-project .mode-switch { display: flex !important; }
+  body.quick-mode.is-project #tasksCard { display: block !important; }
 }

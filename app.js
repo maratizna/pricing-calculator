@@ -93,6 +93,7 @@
   function isProject() { return state.mode === 'project'; }
 
   function taskStats(t) {
+    var expenses = taskExpenseSum(t);
     if (t && Array.isArray(t.subs) && t.subs.length) {
       var subHours = 0;
       var subWork = 0;
@@ -101,24 +102,26 @@
         subHours += h;
         subWork += h * Math.max(0, num(s.rate));
       });
-      return { hours: subHours, work: subWork, rate: subHours > 0 ? subWork / subHours : 0, subs: t.subs.length };
+      return { hours: subHours, work: subWork, rate: subHours > 0 ? subWork / subHours : 0, subs: t.subs.length, expenses: expenses };
     }
     var hours = Math.max(0, num(t && t.hours));
     var rate = Math.max(0, num(t && t.rate));
-    return { hours: hours, work: hours * rate, rate: rate, subs: 0 };
+    return { hours: hours, work: hours * rate, rate: rate, subs: 0, expenses: expenses };
   }
 
   function projectStats() {
     var hours = 0;
     var work = 0;
     var subCount = 0;
+    var expenses = 0;
     state.tasks.forEach(function (t) {
       var st = taskStats(t);
       hours += st.hours;
       work += st.work;
       subCount += st.subs;
+      expenses += st.expenses;
     });
-    return { hours: hours, work: work, subCount: subCount };
+    return { hours: hours, work: work, subCount: subCount, expenses: expenses };
   }
 
   function subsTotal() {
@@ -159,7 +162,9 @@
       service: 'video', clientName: '', hours: 4, rate: 2500, travelHours: 1, travelCost: 500,
       urgency: 0, revisions: 0, tax: 6, nonWorkingWeeks: 6, subsMonthly: 0, equipment: 0,
       ordersPerMonth: 4, goalMonthly: 40000, markup: 20, minPrice: 10000,
-      internIncome: 18000, internHours: 12
+      internIncome: 18000, internHours: 12,
+      offerDeadline: '5 рабочих дней', prepayment: 50, offerValidity: 7,
+      performer: '', contacts: ''
     };
   }
 
@@ -185,6 +190,23 @@
     };
   }
 
+  function normalizeExpense(e) {
+    if (!e || typeof e !== 'object') return null;
+    return {
+      id: e.id || uid(),
+      name: String(e.name || ''),
+      amount: Math.max(0, num(e.amount))
+    };
+  }
+
+  function expenseSum(row) { return Math.max(0, num(row && row.amount)); }
+
+  function taskExpenseSum(t) {
+    var total = 0;
+    if (t && Array.isArray(t.expenses)) t.expenses.forEach(function (e) { total += expenseSum(e); });
+    return total;
+  }
+
   function normalizeTask(t) {
     if (!t || typeof t !== 'object') return null;
     return {
@@ -192,7 +214,8 @@
       name: String(t.name || ''),
       hours: Math.max(0, num(t.hours)),
       rate: Math.max(0, num(t.rate)),
-      subs: Array.isArray(t.subs) ? t.subs.map(normalizeSub).filter(Boolean) : []
+      subs: Array.isArray(t.subs) ? t.subs.map(normalizeSub).filter(Boolean) : [],
+      expenses: Array.isArray(t.expenses) ? t.expenses.map(normalizeExpense).filter(Boolean) : []
     };
   }
 
@@ -240,7 +263,9 @@
     });
 
     var travelCost = Math.max(0, num(f.travelCost));
-    var direct = travelCost + materials + toolsMoney;
+    var taskExpenses = project ? proj.expenses : 0;
+    var ownExpenses = travelCost + materials + toolsMoney;
+    var direct = ownExpenses + taskExpenses;
     var orders = Math.max(1, num(f.ordersPerMonth));
     var subs = subsTotal();
     var equip = Math.max(0, num(f.equipment));
@@ -271,6 +296,7 @@
       project: project, taskCount: state.tasks.length, subCount: proj.subCount,
       work: work, urgency: urgency, urgencyAmount: urgencyAmount, revisions: revisions, revisionsAmount: revisionsAmount,
       workTotal: workTotal, toolsMoney: toolsMoney, materials: materials, travelCost: travelCost,
+      taskExpenses: taskExpenses, ownExpenses: ownExpenses,
       direct: direct, orderShare: orderShare, cost: cost, markup: markup, markupAmount: markupAmount,
       base: base, seasonFactor: seasonFactor, gross: gross, tax: tax, taxAmount: taxAmount,
       raw: raw, minPrice: minPrice, minApplied: minApplied, price: price, income: income,
@@ -365,7 +391,8 @@
     }
     if (c.urgencyAmount > 0) bdRow(list, 'Срочность ' + fmtNum(c.urgency) + '%', '+' + fmtMoney(c.urgencyAmount));
     if (c.revisionsAmount > 0) bdRow(list, 'Правки: ' + fmtNum(c.revisions) + ' круг', '+' + fmtMoney(c.revisionsAmount));
-    if (c.direct > 0) bdRow(list, 'Генерация и расходы', fmtMoney(c.direct));
+    if (c.ownExpenses > 0) bdRow(list, 'Генерация и расходы', fmtMoney(c.ownExpenses));
+    if (c.taskExpenses > 0) bdRow(list, 'Расходы в задачах', fmtMoney(c.taskExpenses));
     if (c.orderShare > 0) bdRow(list, 'Подписки и оборудование', fmtMoney(c.orderShare));
     if (c.markupAmount > 0) bdRow(list, 'Наценка ' + fmtNum(c.markup) + '%', '+' + fmtMoney(c.markupAmount));
     if (c.taxAmount > 0) bdRow(list, 'Налог ' + fmtNum(c.tax) + '%', '+' + fmtMoney(c.taxAmount));
@@ -530,6 +557,7 @@
     strong.textContent = fmtHours(proj.hours) + ' · ' + fmtMoney(proj.work);
     var note = document.createElement('span');
     note.textContent = proj.hours > 0 ? 'средняя ' + fmtMoney(proj.work / proj.hours) + '/ч' : 'добавьте часы и ставку';
+    if (proj.expenses > 0) note.textContent += ' · расходы ' + fmtMoney(proj.expenses);
     el.tasksTotal.textContent = '';
     el.tasksTotal.appendChild(strong);
     el.tasksTotal.appendChild(note);
@@ -636,7 +664,8 @@
   function createTaskRow(task) {
     var metrics = taskStats(task);
     var hasSubs = task.subs && task.subs.length > 0;
-    var isOpen = openTasks[task.id] !== undefined ? !!openTasks[task.id] : hasSubs;
+    var hasExpenses = task.expenses && task.expenses.length > 0;
+    var isOpen = openTasks[task.id] !== undefined ? !!openTasks[task.id] : (hasSubs || hasExpenses);
 
     var row = document.createElement('div');
     row.className = 'task-row';
@@ -650,7 +679,7 @@
     toggle.className = 'task-toggle';
     toggle.setAttribute('data-action', 'toggle-task');
     toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-    toggle.setAttribute('aria-label', isOpen ? 'Свернуть подзадачи' : 'Показать подзадачи');
+    toggle.setAttribute('aria-label', isOpen ? 'Свернуть детали задачи' : 'Показать детали задачи');
     var chev = document.createElement('span');
     chev.className = 'chev';
     chev.setAttribute('aria-hidden', 'true');
@@ -674,6 +703,15 @@
       count.setAttribute('aria-label', task.subs.length + ' ' + pluralSubs(task.subs.length));
       nameCell.appendChild(count);
     }
+
+    var expenseChip = document.createElement('button');
+    expenseChip.type = 'button';
+    expenseChip.className = 'task-expense-chip' + (metrics.expenses > 0 ? ' has-value' : '');
+    expenseChip.textContent = '₽';
+    expenseChip.title = metrics.expenses > 0 ? 'Доп. расходы: ' + fmtMoney(metrics.expenses) : 'Добавить доп. расход к задаче';
+    expenseChip.setAttribute('aria-label', metrics.expenses > 0 ? 'Доп. расходы: ' + fmtMoney(metrics.expenses) : 'Добавить доп. расход к задаче');
+    expenseChip.setAttribute('data-action', 'toggle-task');
+    nameCell.appendChild(expenseChip);
 
     var hoursWrap = document.createElement('div');
     hoursWrap.className = 'input-wrap task-hours-wrap';
@@ -716,6 +754,12 @@
     var strong = document.createElement('strong');
     strong.textContent = fmtMoney(metrics.work);
     sum.appendChild(strong);
+    if (metrics.expenses > 0) {
+      var expNote = document.createElement('small');
+      expNote.className = 'task-expense-note';
+      expNote.textContent = '+' + fmtMoney(metrics.expenses);
+      sum.appendChild(expNote);
+    }
 
     var del = document.createElement('button');
     del.type = 'button';
@@ -801,6 +845,50 @@
     return row;
   }
 
+  function createTaskExpenseRow(task, exp) {
+    var row = document.createElement('div');
+    row.className = 'task-expense-row';
+    row.setAttribute('data-task-id', task.id);
+    row.setAttribute('data-expense-id', exp.id);
+
+    var name = document.createElement('input');
+    name.className = 'input task-expense-name';
+    name.type = 'text';
+    name.value = exp.name;
+    name.placeholder = 'Например, токены или реквизит';
+    name.setAttribute('data-field', 'name');
+    name.setAttribute('aria-label', 'Название доп. расхода задачи');
+
+    var wrap = document.createElement('div');
+    wrap.className = 'input-wrap';
+    var amount = document.createElement('input');
+    amount.className = 'input task-expense-amount';
+    amount.type = 'number';
+    amount.min = '0';
+    amount.step = '10';
+    amount.value = String(Math.round(expenseSum(exp)));
+    amount.setAttribute('data-field', 'amount');
+    amount.setAttribute('aria-label', 'Сумма доп. расхода задачи');
+    var unit = document.createElement('span');
+    unit.className = 'unit';
+    unit.textContent = '₽';
+    wrap.appendChild(amount);
+    wrap.appendChild(unit);
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'icon-btn';
+    del.textContent = '×';
+    del.title = 'Убрать расход';
+    del.setAttribute('aria-label', 'Убрать расход задачи');
+    del.setAttribute('data-action', 'remove-task-expense');
+
+    row.appendChild(name);
+    row.appendChild(wrap);
+    row.appendChild(del);
+    return row;
+  }
+
   function buildSubtasks(task) {
     var box = document.createElement('div');
     box.className = 'subtasks';
@@ -824,6 +912,32 @@
     add.setAttribute('data-action', 'add-sub');
     actions.appendChild(add);
     box.appendChild(actions);
+
+    var expenses = document.createElement('div');
+    expenses.className = 'task-expenses';
+
+    var head = document.createElement('div');
+    head.className = 'task-expenses-head';
+    var label = document.createElement('span');
+    label.textContent = 'Доп. расходы задачи';
+    var total = document.createElement('strong');
+    total.textContent = taskExpenseSum(task) > 0 ? fmtMoney(taskExpenseSum(task)) : '0 ₽';
+    head.appendChild(label);
+    head.appendChild(total);
+    expenses.appendChild(head);
+
+    (task.expenses || []).forEach(function (exp) {
+      expenses.appendChild(createTaskExpenseRow(task, exp));
+    });
+
+    var addExpense = document.createElement('button');
+    addExpense.type = 'button';
+    addExpense.className = 'btn btn-ghost btn-small task-expense-add';
+    addExpense.textContent = '+ Расход в ₽';
+    addExpense.setAttribute('data-action', 'add-task-expense');
+    expenses.appendChild(addExpense);
+
+    box.appendChild(expenses);
     return box;
   }
 
@@ -833,8 +947,9 @@
     state.tasks.forEach(function (t) {
       if (!t.id) t.id = uid();
       if (!Array.isArray(t.subs)) t.subs = [];
+      if (!Array.isArray(t.expenses)) t.expenses = [];
       el.tasksList.appendChild(createTaskRow(t));
-      var isOpen = openTasks[t.id] !== undefined ? !!openTasks[t.id] : t.subs.length > 0;
+      var isOpen = openTasks[t.id] !== undefined ? !!openTasks[t.id] : (t.subs.length > 0 || t.expenses.length > 0);
       if (isOpen) el.tasksList.appendChild(buildSubtasks(t));
     });
     if (el.tasksEmpty) el.tasksEmpty.hidden = state.tasks.length > 0;
@@ -848,10 +963,30 @@
     var metrics = taskStats(task);
     var hours = row.querySelector('.task-hours');
     var rate = row.querySelector('.task-rate');
-    var sum = row.querySelector('.task-sum strong');
+    var sum = row.querySelector('.task-sum');
+    var strong = sum ? sum.querySelector('strong') : null;
     if (hours) hours.value = String(Math.round(metrics.hours * 100) / 100);
     if (rate) rate.value = String(Math.round(metrics.rate));
-    if (sum) sum.textContent = fmtMoney(metrics.work);
+    if (strong) strong.textContent = fmtMoney(metrics.work);
+    if (sum) {
+      var note = sum.querySelector('.task-expense-note');
+      if (metrics.expenses > 0) {
+        if (!note) {
+          note = document.createElement('small');
+          note.className = 'task-expense-note';
+          sum.appendChild(note);
+        }
+        note.textContent = '+' + fmtMoney(metrics.expenses);
+      } else if (note) {
+        note.remove();
+      }
+    }
+    var chip = row.querySelector('.task-expense-chip');
+    if (chip) {
+      chip.classList.toggle('has-value', metrics.expenses > 0);
+      chip.title = metrics.expenses > 0 ? 'Доп. расходы: ' + fmtMoney(metrics.expenses) : 'Добавить доп. расход к задаче';
+      chip.setAttribute('aria-label', metrics.expenses > 0 ? 'Доп. расходы: ' + fmtMoney(metrics.expenses) : 'Добавить доп. расход к задаче');
+    }
   }
 
   function findSub(task, subId) {
@@ -860,8 +995,32 @@
     return null;
   }
 
+  function findExpense(task, expenseId) {
+    if (!task || !Array.isArray(task.expenses)) return null;
+    for (var i = 0; i < task.expenses.length; i++) if (task.expenses[i].id === expenseId) return task.expenses[i];
+    return null;
+  }
+
   function onTasksInput(event) {
     var target = event.target;
+
+    var expenseRow = target.closest ? target.closest('.task-expense-row') : null;
+    if (expenseRow) {
+      var expenseTask = findTask(expenseRow.getAttribute('data-task-id'));
+      var expense = expenseTask ? findExpense(expenseTask, expenseRow.getAttribute('data-expense-id')) : null;
+      if (!expense) return;
+      var expenseField = target.getAttribute('data-field');
+      if (expenseField === 'name') expense.name = target.value;
+      else if (expenseField === 'amount') expense.amount = Math.max(0, num(target.value));
+      var expBox = expenseRow.closest('.task-expenses');
+      var expTotal = expBox ? expBox.querySelector('.task-expenses-head strong') : null;
+      if (expTotal) expTotal.textContent = taskExpenseSum(expenseTask) > 0 ? fmtMoney(taskExpenseSum(expenseTask)) : '0 ₽';
+      refreshTaskRow(expenseTask);
+      updateTasksTotals();
+      recalc();
+      scheduleSave();
+      return;
+    }
 
     var subRow = target.closest ? target.closest('.sub-row-task') : null;
     if (subRow) {
@@ -925,6 +1084,23 @@
     }
   }
 
+  function addTaskExpense(taskId) {
+    var task = findTask(taskId);
+    if (!task) return;
+    if (!Array.isArray(task.expenses)) task.expenses = [];
+    task.expenses.push({ id: uid(), name: '', amount: 0 });
+    openTasks[task.id] = true;
+    renderTasks();
+    recalc();
+    scheduleSave();
+    var rows = el.tasksList.querySelectorAll('.task-expense-row');
+    if (rows.length) {
+      var last = rows[rows.length - 1].querySelector('.task-expense-name');
+      if (last) last.focus();
+    }
+    toast('Доп. расход добавлен к задаче');
+  }
+
   function onTasksClick(event) {
     var btn = event.target.closest ? event.target.closest('[data-action]') : null;
     if (!btn) return;
@@ -934,7 +1110,10 @@
       var toggleRow = btn.closest('.task-row');
       if (!toggleRow) return;
       var id = toggleRow.getAttribute('data-id');
-      var current = openTasks[id] !== undefined ? !!openTasks[id] : (findTask(id) && findTask(id).subs.length > 0);
+      var taskForToggle = findTask(id);
+      var current = openTasks[id] !== undefined
+        ? !!openTasks[id]
+        : !!(taskForToggle && ((taskForToggle.subs && taskForToggle.subs.length) || (taskForToggle.expenses && taskForToggle.expenses.length)));
       openTasks[id] = !current;
       renderTasks();
       return;
@@ -943,6 +1122,27 @@
     if (action === 'add-sub') {
       var box = btn.closest('.subtasks');
       if (box) addSubtask(box.getAttribute('data-task-id'));
+      return;
+    }
+
+    if (action === 'add-task-expense') {
+      var expBox = btn.closest('.subtasks');
+      if (expBox) addTaskExpense(expBox.getAttribute('data-task-id'));
+      return;
+    }
+
+    if (action === 'remove-task-expense') {
+      var expenseRow = btn.closest('.task-expense-row');
+      if (!expenseRow) return;
+      var expenseTask = findTask(expenseRow.getAttribute('data-task-id'));
+      if (!expenseTask) return;
+      expenseTask.expenses = (expenseTask.expenses || []).filter(function (e) {
+        return e.id !== expenseRow.getAttribute('data-expense-id');
+      });
+      openTasks[expenseTask.id] = true;
+      renderTasks();
+      recalc();
+      scheduleSave();
       return;
     }
 
@@ -978,7 +1178,7 @@
 
   function addTask() {
     var preset = serviceOf(state.form.service);
-    state.tasks.push({ id: uid(), name: '', hours: 1, rate: Math.max(0, num(preset.rate)), subs: [] });
+    state.tasks.push({ id: uid(), name: '', hours: 1, rate: Math.max(0, num(preset.rate)), subs: [], expenses: [] });
     renderTasks();
     renderForm();
     recalc();
@@ -989,6 +1189,7 @@
 
   function applyModeToUI() {
     var project = isProject();
+    document.body.classList.toggle('is-project', project);
     if (el.tasksCard) el.tasksCard.hidden = !project;
     if (el.modeSwitch) {
       var buttons = el.modeSwitch.querySelectorAll('.mode-btn');
@@ -1005,7 +1206,8 @@
         name: preset.label,
         hours: Math.max(0, num(state.form.hours)) || 1,
         rate: Math.max(0, num(state.form.rate)),
-        subs: []
+        subs: [],
+        expenses: []
       });
     }
   }
@@ -1123,7 +1325,7 @@
   function renderForm() {
     var keys = ['service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
       'tax', 'nonWorkingWeeks', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
-      'internIncome', 'internHours'];
+      'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'performer', 'contacts'];
     keys.forEach(function (key) {
       var node = $(key);
       if (!node) return;
@@ -1171,7 +1373,7 @@
   function bindFields() {
     var numeric = ['hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
       'tax', 'nonWorkingWeeks', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
-      'internIncome', 'internHours'];
+      'internIncome', 'internHours', 'prepayment', 'offerValidity'];
 
     numeric.forEach(function (key) {
       var node = $(key);
@@ -1188,6 +1390,15 @@
     el.clientName.addEventListener('input', function () {
       state.form.clientName = el.clientName.value;
       scheduleSave();
+    });
+
+    ['offerDeadline', 'performer', 'contacts'].forEach(function (key) {
+      var node = $(key);
+      if (!node) return;
+      node.addEventListener('input', function () {
+        state.form[key] = node.value;
+        scheduleSave();
+      });
     });
 
     el.service.addEventListener('change', function () {
@@ -1299,6 +1510,59 @@
       toast('Инструмент удалён из справочника');
     }
   }
+  var PAY_LABELS = { pending: 'Ждём оплату', partial: 'Частично', paid: 'Оплачено' };
+  var summaryMonth = '';
+
+  function findHistoryRecord(id) {
+    for (var i = 0; i < state.history.length; i++) if (state.history[i].id === id) return state.history[i];
+    return null;
+  }
+
+  function normalizePayment(record) {
+    if (!record || typeof record !== 'object') return record;
+    var price = Math.max(0, num(record.price));
+    var status = record.paymentStatus;
+    if (!PAY_LABELS[status]) {
+      status = num(record.paidAmount) > 0 ? (num(record.paidAmount) >= price ? 'paid' : 'partial') : 'pending';
+    }
+    record.paymentStatus = status;
+    if (status === 'paid') record.paidAmount = price;
+    else if (status === 'pending') record.paidAmount = 0;
+    else record.paidAmount = clamp(num(record.paidAmount), 0, price);
+    if (record.paidAmount > 0 && !record.paidAt) record.paidAt = record.createdAt || Date.now();
+    if (record.paymentStatus === 'pending') record.paidAt = null;
+    return record;
+  }
+
+  function paidOf(record) {
+    if (!record) return 0;
+    var price = Math.max(0, num(record.price));
+    if (record.paymentStatus === 'paid') return price;
+    if (record.paymentStatus === 'partial') return clamp(num(record.paidAmount), 0, price);
+    return 0;
+  }
+
+  function setPaymentStatus(record, status) {
+    if (!record) return;
+    var price = Math.max(0, num(record.price));
+    if (status === 'paid') {
+      record.paymentStatus = 'paid';
+      record.paidAmount = price;
+      record.paidAt = record.paidAt || Date.now();
+    } else if (status === 'partial') {
+      record.paymentStatus = 'partial';
+      var paid = clamp(num(record.paidAmount), 0, price);
+      if (paid <= 0 || paid >= price) paid = Math.round(price / 2);
+      record.paidAmount = paid;
+      record.paidAt = record.paidAt || Date.now();
+    } else {
+      record.paymentStatus = 'pending';
+      record.paidAmount = 0;
+      record.paidAt = null;
+    }
+    normalizePayment(record);
+  }
+
   function saveRecord() {
     var c = compute();
     if (c.totalHours <= 0 && c.direct <= 0) {
@@ -1319,6 +1583,9 @@
       price: Math.round(c.price),
       income: Math.round(c.income),
       eff: Math.round(c.eff),
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidAt: null,
       form: Object.assign({}, state.form),
       items: state.items.map(function (it) { return Object.assign({}, it); })
     };
@@ -1361,12 +1628,129 @@
     return td;
   }
 
+  function monthKeyOf(ts) {
+    var d = new Date(ts || Date.now());
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+
+  function monthLabelOf(key) {
+    var parts = String(key).split('-');
+    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+    var text = date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function updateMonthSummary() {
+    if (!el.summaryMonth) return;
+    var keys = [];
+    state.history.forEach(function (record) {
+      var key = monthKeyOf(record.createdAt);
+      if (keys.indexOf(key) === -1) keys.push(key);
+    });
+    keys.sort().reverse();
+    var currentKey = monthKeyOf(Date.now());
+    if (!summaryMonth || keys.indexOf(summaryMonth) === -1) {
+      summaryMonth = keys.indexOf(currentKey) !== -1 ? currentKey : (keys[0] || currentKey);
+    }
+
+    var options = keys.slice();
+    if (options.indexOf(currentKey) === -1) options.push(currentKey);
+    options.sort().reverse();
+
+    while (el.summaryMonth.firstChild) el.summaryMonth.removeChild(el.summaryMonth.firstChild);
+    options.forEach(function (key) {
+      var option = document.createElement('option');
+      option.value = key;
+      option.textContent = monthLabelOf(key);
+      el.summaryMonth.appendChild(option);
+    });
+    el.summaryMonth.value = summaryMonth;
+
+    var billed = 0;
+    var received = 0;
+    var count = 0;
+    var paidCount = 0;
+    var partialCount = 0;
+    state.history.forEach(function (record) {
+      if (monthKeyOf(record.createdAt) !== summaryMonth) return;
+      normalizePayment(record);
+      billed += Math.max(0, num(record.price));
+      received += paidOf(record);
+      count += 1;
+      if (record.paymentStatus === 'paid') paidCount += 1;
+      if (record.paymentStatus === 'partial') partialCount += 1;
+    });
+
+    var pending = Math.max(0, billed - received);
+    el.monthLabel.textContent = monthLabelOf(summaryMonth);
+    el.monthBilled.textContent = fmtMoney(billed);
+    el.monthReceived.textContent = fmtMoney(received);
+    el.monthPending.textContent = fmtMoney(pending);
+    el.monthCount.textContent = String(count);
+    el.monthBar.style.width = (billed > 0 ? Math.min(100, received / billed * 100) : 0).toFixed(1) + '%';
+    if (!count) {
+      el.monthNote.textContent = 'В этом месяце пока нет сохранённых заказов.';
+    } else {
+      el.monthNote.textContent = 'Получено ' + Math.round(billed > 0 ? received / billed * 100 : 0) +
+        '% выставленного. Оплачено полностью: ' + paidCount + ' из ' + count +
+        (partialCount > 0 ? ', частично: ' + partialCount : '') + '.';
+    }
+  }
+
+  function createPayCell(record) {
+    var td = document.createElement('td');
+    td.className = 'pay-cell';
+    var wrap = document.createElement('div');
+    wrap.className = 'pay-wrap';
+
+    var select = document.createElement('select');
+    select.className = 'status-select is-' + record.paymentStatus;
+    select.setAttribute('data-action', 'status');
+    select.setAttribute('data-id', record.id);
+    select.setAttribute('aria-label', 'Статус оплаты заказа');
+    Object.keys(PAY_LABELS).forEach(function (key) {
+      var option = document.createElement('option');
+      option.value = key;
+      option.textContent = PAY_LABELS[key];
+      select.appendChild(option);
+    });
+    select.value = record.paymentStatus;
+    wrap.appendChild(select);
+
+    if (record.paymentStatus === 'partial') {
+      var amountWrap = document.createElement('div');
+      amountWrap.className = 'input-wrap paid-wrap';
+      var amount = document.createElement('input');
+      amount.className = 'input paid-input';
+      amount.type = 'number';
+      amount.min = '0';
+      amount.max = String(Math.round(num(record.price)));
+      amount.step = '50';
+      amount.value = String(Math.round(paidOf(record)));
+      amount.setAttribute('data-action', 'paid-amount');
+      amount.setAttribute('data-id', record.id);
+      amount.setAttribute('aria-label', 'Сколько уже получено, рублей');
+      amount.title = 'Сколько уже получено из ' + fmtMoney(record.price);
+      var amountUnit = document.createElement('span');
+      amountUnit.className = 'unit';
+      amountUnit.textContent = '₽';
+      amountWrap.appendChild(amount);
+      amountWrap.appendChild(amountUnit);
+      wrap.appendChild(amountWrap);
+    }
+
+    td.appendChild(wrap);
+    td.title = 'Получено ' + fmtMoney(paidOf(record)) + ' из ' + fmtMoney(record.price);
+    return td;
+  }
+
   function renderHistory() {
     var body = el.historyBody;
     while (body.firstChild) body.removeChild(body.firstChild);
     el.historyEmpty.hidden = state.history.length > 0;
 
     state.history.forEach(function (record) {
+      normalizePayment(record);
       var tr = document.createElement('tr');
       var date = new Date(record.createdAt || Date.now());
 
@@ -1400,11 +1784,13 @@
       tr.appendChild(historyCell(record.serviceLabel || ''));
       tr.appendChild(historyCell(fmtNum(record.totalHours)));
       tr.appendChild(historyCell(fmtMoney(record.price)));
+      tr.appendChild(createPayCell(record));
       tr.appendChild(historyCell(fmtMoney(record.income)));
       tr.appendChild(historyCell(fmtMoney(record.eff)));
       tr.appendChild(tdDel);
       body.appendChild(tr);
     });
+    updateMonthSummary();
   }
 
   function onHistoryClick(event) {
@@ -1415,15 +1801,53 @@
     for (var i = 0; i < state.history.length; i++) if (state.history[i].id === id) record = state.history[i];
     if (!record) return;
 
-    if (target.getAttribute('data-action') === 'load') {
+    var action = target.getAttribute('data-action');
+    if (action === 'load') {
       loadRecord(record);
       return;
     }
+    if (action !== 'remove') return;
 
     state.history = state.history.filter(function (r) { return r.id !== id; });
     renderHistory();
     persist();
     toast('Запись удалена');
+  }
+
+  function syncStatusSelect(select, status) {
+    if (!select) return;
+    select.value = status;
+    select.className = 'status-select is-' + status;
+  }
+
+  function onHistoryChange(event) {
+    var target = event.target;
+    if (!target || !target.getAttribute) return;
+    var id = target.getAttribute('data-id');
+    if (!id) return;
+    var record = findHistoryRecord(id);
+    if (!record) return;
+
+    if (target.classList.contains('status-select')) {
+      setPaymentStatus(record, target.value);
+      renderHistory();
+      persist();
+      return;
+    }
+
+    if (target.classList.contains('paid-input')) {
+      var price = Math.max(0, num(record.price));
+      var amount = clamp(num(target.value), 0, price);
+      record.paidAmount = amount;
+      record.paymentStatus = amount <= 0 ? 'pending' : (amount >= price ? 'paid' : 'partial');
+      record.paidAt = amount > 0 ? (record.paidAt || Date.now()) : null;
+      if (event.type === 'change') target.value = String(Math.round(amount));
+      var row = target.closest ? target.closest('tr') : null;
+      if (row) syncStatusSelect(row.querySelector('.status-select'), record.paymentStatus);
+      updateMonthSummary();
+      persist();
+      if (event.type === 'change') renderHistory();
+    }
   }
 
   function csvCell(value) {
@@ -1451,8 +1875,9 @@
       toast('История пока пуста');
       return;
     }
-    var lines = ['Дата;Время;Заказ;Услуга;Часы;Цена;На руки;₽/ч;Налог %;Наценка %;Минимум ₽;Подписки;Задачи'];
+    var lines = ['Дата;Время;Заказ;Услуга;Часы;Цена;Оплата;Получено;На руки;₽/ч;Налог %;Наценка %;Минимум ₽;Подписки;Задачи'];
     state.history.forEach(function (record) {
+      normalizePayment(record);
       var date = new Date(record.createdAt || Date.now());
       lines.push([
         csvCell(date.toLocaleDateString('ru-RU')),
@@ -1461,6 +1886,8 @@
         csvCell(record.serviceLabel || ''),
         csvCell(Math.round((record.totalHours || 0) * 100) / 100),
         csvCell(Math.round(record.price || 0)),
+        csvCell(PAY_LABELS[record.paymentStatus] || 'Ждём оплату'),
+        csvCell(Math.round(paidOf(record))),
         csvCell(Math.round(record.income || 0)),
         csvCell(Math.round(record.eff || 0)),
         csvCell(num(record.form && record.form.tax)),
@@ -1478,6 +1905,7 @@
                 return (s.name || 'часть') + ' ' + fmtNum(s.hours) + ' ч × ' + fmtMoney(s.rate);
               }).join('; ') + ']';
             }
+            if (st.expenses > 0) text += ' + расходы ' + fmtMoney(st.expenses);
             return text;
           }).join(' | ')
           : '')
@@ -1490,7 +1918,7 @@
   function exportJson() {
     var payload = {
       app: 'pricing-calculator',
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       history: state.history
     };
@@ -1563,6 +1991,12 @@
             taskLines.push('   · ' + (s.name || 'подзадача') + ': ' + fmtHours(s.hours) + ' × ' + fmtMoney(s.rate) + ' = ' + fmtMoney(num(s.hours) * num(s.rate)));
           });
         }
+        if (st.expenses > 0) {
+          taskLines.push('   + расходы: ' + fmtMoney(st.expenses));
+          (t.expenses || []).forEach(function (e) {
+            if (String(e.name || '').trim()) taskLines.push('     · ' + e.name + ': ' + fmtMoney(expenseSum(e)));
+          });
+        }
       });
       lines.splice.apply(lines, [3, 0].concat(taskLines));
     }
@@ -1588,7 +2022,14 @@
     return lines.join('\n');
   }
 
-  function openClientOffer() {
+  function utf8ToBase64Url(text) {
+    var bytes = new TextEncoder().encode(text);
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function buildOfferData() {
     var c = lastCalc || compute();
     var f = state.form;
     var service = serviceOf(f.service);
@@ -1609,78 +2050,52 @@
 
     var revisions = Math.max(0, num(f.revisions));
     var terms = [
-      ['Срок', 'по согласованию'],
-      ['Предоплата', '50%'],
-      ['Правки', revisions > 0 ? fmtNum(revisions) + ' ' + pluralRounds(revisions) : '1 круг']
+      ['Срок', String(f.offerDeadline || '').trim() || 'по согласованию'],
+      ['Предоплата', fmtNum(clamp(num(f.prepayment), 0, 100)) + '%'],
+      ['Правки', revisions > 0 ? fmtNum(revisions) + ' ' + pluralRounds(revisions) : '1 круг'],
+      ['Смета действует', fmtNum(Math.max(1, num(f.offerValidity))) + ' дн.']
     ];
+
     var includes = [];
-    if (c.direct > 0) includes.push('материалы и генерация');
+    if (c.taskExpenses > 0) includes.push('доп. расходы по задачам');
+    if (c.ownExpenses > 0) includes.push('материалы и генерация');
     includes.push('подготовка и согласование');
     if (revisions > 0) includes.push('правки');
 
-    var date = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    var title = client || service.label;
-    var scopeHtml = scope.map(function (item) {
-      return '<li>' + escapeHtml(item) + '</li>';
-    }).join('');
-    var termsHtml = terms.map(function (pair) {
-      return '<div><b>' + escapeHtml(pair[0]) + '</b><span>' + escapeHtml(pair[1]) + '</span></div>';
-    }).join('');
+    return {
+      v: 1,
+      c: client,
+      s: service.label,
+      sc: scope,
+      p: Math.round(c.price),
+      d: new Date().toISOString(),
+      t: terms,
+      i: includes,
+      pf: String(f.performer || '').trim(),
+      ct: String(f.contacts || '').trim()
+    };
+  }
 
-    var css = [
-      '@page{size:A4;margin:18mm 16mm}',
-      '*{box-sizing:border-box}',
-      'body{margin:0;background:#F4F4F5;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.55}',
-      '.sheet{max-width:760px;margin:24px auto;background:#fff;padding:44px 48px;box-shadow:0 8px 40px rgba(24,24,27,.08)}',
-      '.top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:1px solid #E4E4E7;padding-bottom:18px}',
-      '.brand{font-weight:700;letter-spacing:-.01em}',
-      '.brand span{color:#2563EB}',
-      '.date{color:#6B6B73;font-size:12px;text-align:right}',
-      '.kicker{margin:34px 0 6px;color:#2563EB;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}',
-      'h1{font-size:30px;line-height:1.12;letter-spacing:-.03em;margin:0 0 10px}',
-      '.for{color:#3F3F46;margin:0 0 28px}',
-      '.scope h2,.terms h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#6B6B73;margin:0 0 10px;font-weight:700}',
-      '.scope ul{margin:0;padding:0;list-style:none;border-top:1px solid #E4E4E7}',
-      '.scope li{padding:12px 0;border-bottom:1px solid #E4E4E7}',
-      '.total{margin:30px 0 8px;padding:22px 24px;background:#18181B;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:20px}',
-      '.total span{color:#A1A1AA;font-size:11px;text-transform:uppercase;letter-spacing:.1em}',
-      '.total strong{font-size:34px;line-height:1;letter-spacing:-.03em;white-space:nowrap}',
-      '.included{color:#3F3F46;margin:0 0 30px;font-size:13px}',
-      '.terms{border-top:1px solid #E4E4E7;padding-top:18px}',
-      '.terms-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}',
-      '.terms-grid div{display:flex;flex-direction:column;gap:4px}',
-      '.terms-grid b{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6B6B73;font-weight:700}',
-      '.terms-grid span{font-size:14px}',
-      '.foot{margin-top:34px;color:#6B6B73;font-size:11px;border-top:1px solid #E4E4E7;padding-top:14px}',
-      '.actions{max-width:760px;margin:24px auto 0;display:flex;justify-content:flex-end;gap:8px}',
-      '.actions button{border:1px solid #18181B;background:#18181B;color:#fff;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}',
-      '@media print{body{background:#fff}.sheet{box-shadow:none;margin:0;max-width:none;padding:0}.actions{display:none}.total{break-inside:avoid}.scope li{break-inside:avoid}}',
-      '@media(max-width:640px){.sheet{margin:0;padding:28px 22px}.total strong{font-size:28px}.terms-grid{grid-template-columns:1fr}}'
-    ].join('');
+  function offerLink() {
+    var base = location.href.split('#')[0].split('?')[0];
+    if (/\/$/.test(base)) base += 'offer.html';
+    else base = base.replace(/[^\/]*$/, 'offer.html');
+    return base + '#d=' + utf8ToBase64Url(JSON.stringify(buildOfferData()));
+  }
 
-    var html = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeHtml('Смета — ' + title) + '</title><style>' + css + '</style></head><body>' +
-      '<div class="actions"><button type="button" onclick="window.print()">Печать / PDF</button></div>' +
-      '<main class="sheet">' +
-      '<div class="top"><div class="brand"><span>₽</span> Смета</div><div class="date">' + escapeHtml(date) + '</div></div>' +
-      '<p class="kicker">Коммерческое предложение</p>' +
-      '<h1>' + escapeHtml(title) + '</h1>' +
-      '<p class="for">' + (client ? 'Заказчик: ' + escapeHtml(client) : 'Услуга: ' + escapeHtml(service.label)) + '</p>' +
-      '<section class="scope"><h2>Состав работ</h2><ul>' + scopeHtml + '</ul></section>' +
-      '<div class="total"><span>Стоимость</span><strong>' + fmtMoney(c.price) + '</strong></div>' +
-      '<p class="included">В стоимость входит: ' + escapeHtml(includes.join(', ')) + '.</p>' +
-      '<section class="terms"><h2>Условия</h2><div class="terms-grid">' + termsHtml + '</div></section>' +
-      '<p class="foot">Предложение действительно 7 дней. Итоговая смета фиксируется после согласования состава работ.</p>' +
-      '</main></body></html>';
-
-    var win = window.open('', '_blank');
+  function openClientOffer() {
+    var url = offerLink();
+    var win = window.open(url, '_blank');
     if (!win) {
       toast('Браузер заблокировал окно. Разрешите всплывающие окна для этой страницы.');
       return;
     }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
     win.focus();
+    copyText(url).then(function () {
+      toast('Смета открыта: ссылка скопирована, можно отправить клиенту');
+    }).catch(function () {
+      toast('Смета открыта в новой вкладке');
+    });
   }
 
   function persist() {
@@ -1718,12 +2133,15 @@
         state.subs = [{ id: uid(), name: 'Подписки', price: Math.max(0, num(data.form.subsMonthly)) }];
       }
       state.form.subsMonthly = 0;
-      if (data.ui && data.ui.collapsed && typeof data.ui.collapsed === 'object') {
-        state.ui = { collapsed: data.ui.collapsed };
+      if (data.ui && typeof data.ui === 'object') {
+        state.ui = {
+          collapsed: data.ui.collapsed && typeof data.ui.collapsed === 'object' ? data.ui.collapsed : {},
+          quick: data.ui.quick === true
+        };
       }
       if (Array.isArray(data.tools) && data.tools.length) state.tools = data.tools.map(normalizeTool);
       if (Array.isArray(data.items)) state.items = data.items.map(normalizeItem).filter(Boolean);
-      if (Array.isArray(data.history)) state.history = data.history.filter(Boolean).slice(0, MAX_HISTORY);
+      if (Array.isArray(data.history)) state.history = data.history.filter(Boolean).map(normalizePayment).slice(0, MAX_HISTORY);
     } catch (e) {
       console.warn('Не удалось прочитать черновик', e);
     }
@@ -1734,7 +2152,7 @@
     all.forEach(function (record) {
       if (!record || typeof record !== 'object') return;
       if (!record.id) record.id = uid();
-      map[record.id] = record;
+      map[record.id] = normalizePayment(record);
     });
     return Object.keys(map).map(function (key) { return map[key]; }).sort(function (a, b) {
       return (b.createdAt || 0) - (a.createdAt || 0);
@@ -1914,6 +2332,15 @@
   }
 
   function bindButtons() {
+    if (el.quickModeBtn) {
+      el.quickModeBtn.addEventListener('click', function () {
+        state.ui.quick = !(state.ui && state.ui.quick);
+        applyQuickMode();
+        scheduleSave();
+        toast(state.ui.quick ? 'Быстрый режим: только основное' : 'Показаны все блоки');
+      });
+    }
+
     el.resetBtn.addEventListener('click', function () {
       if (!window.confirm('Сбросить форму? История заказов останется.')) return;
       state.form = defaultForm();
@@ -1969,6 +2396,14 @@
     });
 
     el.historyBody.addEventListener('click', onHistoryClick);
+    el.historyBody.addEventListener('change', onHistoryChange);
+    el.historyBody.addEventListener('input', onHistoryChange);
+    if (el.summaryMonth) {
+      el.summaryMonth.addEventListener('change', function () {
+        summaryMonth = el.summaryMonth.value;
+        updateMonthSummary();
+      });
+    }
     el.items.addEventListener('input', onItemsInput);
     el.items.addEventListener('click', onItemsClick);
     el.toolsList.addEventListener('input', onToolsInput);
@@ -2023,9 +2458,20 @@
     });
   }
 
+  function applyQuickMode() {
+    if (!state.ui || typeof state.ui !== 'object') state.ui = { collapsed: {}, quick: false };
+    var on = state.ui.quick === true;
+    document.body.classList.toggle('quick-mode', on);
+    if (el.quickModeBtn) {
+      el.quickModeBtn.textContent = on ? 'Обычный' : 'Быстро';
+      el.quickModeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
   function applyCollapsed() {
-    if (!state.ui || typeof state.ui !== 'object') state.ui = { collapsed: {} };
+    if (!state.ui || typeof state.ui !== 'object') state.ui = { collapsed: {}, quick: false };
     if (!state.ui.collapsed || typeof state.ui.collapsed !== 'object') state.ui.collapsed = {};
+    if (typeof state.ui.quick !== 'boolean') state.ui.quick = false;
     var cards = document.querySelectorAll('[data-card]');
     for (var i = 0; i < cards.length; i++) {
       var key = cards[i].getAttribute('data-card');
@@ -2043,8 +2489,9 @@
     if (!card) return;
     var key = card.getAttribute('data-card');
     if (!key) return;
-    if (!state.ui) state.ui = { collapsed: {} };
+    if (!state.ui) state.ui = { collapsed: {}, quick: false };
     if (!state.ui.collapsed) state.ui.collapsed = {};
+    if (typeof state.ui.quick !== 'boolean') state.ui.quick = false;
     state.ui.collapsed[key] = !state.ui.collapsed[key];
     applyCollapsed();
     scheduleSave();
@@ -2060,7 +2507,9 @@
       'exportJsonBtn', 'importJsonBtn', 'importFile', 'connectFileBtn', 'clearHistoryBtn', 'fileStatus',
       'historyBody', 'historyEmpty', 'mobilePrice', 'mobileSaveBtn', 'toast', 'hoursRange', 'hoursInput', 'rateRange',
       'rateInput', 'sliderNote', 'priceSliders', 'modeSwitch', 'tasksCard', 'tasksList', 'tasksEmpty', 'tasksTotal',
-      'addTaskBtn', 'heroTasks', 'subsList', 'subsEmpty', 'subsTotal', 'addSubBtn', 'history'];
+      'addTaskBtn', 'heroTasks', 'subsList', 'subsEmpty', 'subsTotal', 'addSubBtn', 'history',
+      'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
+      'monthCount', 'monthBar', 'monthNote'];
     ids.forEach(function (id) { el[id] = $(id); });
   }
 
@@ -2068,6 +2517,7 @@
     collectEls();
     loadLocal();
     applyCollapsed();
+    applyQuickMode();
     applyModeToUI();
     bindFields();
     bindButtons();

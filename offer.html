@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Смета для клиента</title>
+<meta name="description" content="Смета на работы: состав, стоимость, срок и условия.">
+<style>
+  :root {
+    --paper: #FFFFFF;
+    --bg: #EFEEE9;
+    --ink: #18181B;
+    --ink-soft: #3F3F46;
+    --muted: #71717A;
+    --line: #E4E4E7;
+    --line-strong: #D4D4D8;
+    --accent: #2563EB;
+    --accent-soft: #EFF4FF;
+    --dark: #18181B;
+    --on-dark: #FAFAFA;
+    --on-dark-muted: #A1A1AA;
+    --on-dark-line: rgba(255, 255, 255, 0.14);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-full: 999px;
+    --shadow: 0 30px 70px rgba(24, 24, 27, 0.13), 0 2px 6px rgba(24, 24, 27, 0.05);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 64px;
+    background-color: var(--bg);
+    background-image: radial-gradient(rgba(24, 24, 27, 0.055) 0.8px, transparent 0.8px);
+    background-size: 22px 22px;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, p, ol, ul { margin: 0; }
+  button { font: inherit; cursor: pointer; }
+  a { color: var(--accent); }
+
+  .toolbar {
+    width: min(820px, 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    position: sticky;
+    top: 12px;
+    z-index: 5;
+    padding: 6px;
+    border-radius: var(--radius-full);
+    background: rgba(239, 238, 233, 0.86);
+    backdrop-filter: saturate(180%) blur(10px);
+  }
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-full);
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .back-link:hover { color: var(--ink); background: rgba(255, 255, 255, 0.7); }
+  .toolbar-actions { display: flex; gap: 8px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-full);
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .btn:hover { background: #F4F4F5; border-color: #B4B4BB; }
+  .btn-primary { background: var(--dark); border-color: var(--dark); color: var(--on-dark); }
+  .btn-primary:hover { background: #27272A; border-color: #27272A; }
+
+  .sheet {
+    width: min(820px, 100%);
+    background: var(--paper);
+    border-radius: 3px;
+    padding: 54px 60px 40px;
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+  .sheet::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 60px;
+    right: 60px;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), rgba(37, 99, 235, 0.18) 55%, transparent);
+  }
+
+  .doc-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 30px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand-text { min-width: 0; }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--dark);
+    color: var(--on-dark);
+    font-size: 18px;
+    font-weight: 650;
+    line-height: 1;
+  }
+  .brand-title { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
+  .brand-sub { margin-top: 3px; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .doc-meta { text-align: right; flex: 0 0 auto; }
+  .doc-date { font-size: 13px; font-weight: 550; }
+  .doc-status {
+    display: inline-flex;
+    margin-top: 6px;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .doc-intro { padding: 30px 0 26px; }
+  .eyebrow {
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .client-name {
+    font-size: 34px;
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .service-name { margin-top: 7px; font-size: 15px; color: var(--muted); }
+
+  .price-panel {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 28px;
+    padding: 25px 28px;
+    border-radius: var(--radius-lg);
+    background: var(--dark);
+    color: var(--on-dark);
+    break-inside: avoid;
+  }
+  .price-main { min-width: 0; }
+  .panel-label {
+    font-size: 11px;
+    font-weight: 550;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-dark-muted);
+  }
+  .price-value {
+    margin-top: 3px;
+    font-size: 44px;
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .price-note { margin-top: 7px; font-size: 12px; color: var(--on-dark-muted); line-height: 1.45; }
+  .prepay {
+    flex: 0 0 190px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding-left: 28px;
+    border-left: 1px solid var(--on-dark-line);
+  }
+  .prepay-label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-dark-muted); }
+  .prepay-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .prepay-note { font-size: 11px; color: var(--on-dark-muted); }
+
+  .terms { padding: 26px 0 4px; }
+  .terms-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .term {
+    padding-top: 10px;
+    border-top: 2px solid var(--ink);
+    min-width: 0;
+  }
+  .term-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .term-value { display: block; margin-top: 4px; font-size: 14px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; }
+
+  .section { padding: 28px 0 4px; break-inside: avoid; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+  }
+  .section h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
+  .section-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .scope { list-style: none; counter-reset: scope; }
+  .scope li {
+    position: relative;
+    counter-increment: scope;
+    padding: 11px 0 11px 34px;
+    border-bottom: 1px solid var(--line);
+    break-inside: avoid;
+  }
+  .scope li:last-child { border-bottom: 0; }
+  .scope li::before {
+    content: counter(scope, decimal-leading-zero);
+    position: absolute;
+    left: 0;
+    top: 13px;
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .scope strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .scope span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; padding: 0; }
+  .chips li {
+    padding: 6px 10px;
+    border-radius: var(--radius-full);
+    background: var(--accent-soft);
+    color: #1D4ED8;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .note {
+    margin-top: 28px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--accent);
+    background: #F8FAFF;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink-soft);
+    break-inside: avoid;
+  }
+  .note strong { color: var(--ink); font-weight: 600; }
+
+  .doc-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 34px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    break-inside: avoid;
+  }
+  .foot-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .performer { margin-top: 3px; font-size: 14px; font-weight: 600; }
+  .contacts { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+  .foot-right { text-align: right; flex: 0 0 auto; }
+  .validity { font-size: 12px; color: var(--ink-soft); }
+  .made-with { margin-top: 4px; font-size: 10px; color: var(--muted); }
+
+  .empty-state {
+    width: min(620px, 100%);
+    margin: 40px auto;
+    padding: 34px 30px;
+    background: var(--paper);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
+    text-align: center;
+  }
+  .empty-state h1 { font-size: 24px; letter-spacing: -0.02em; }
+  .empty-state p { margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .empty-state a { display: inline-flex; margin-top: 18px; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 12px);
+    max-width: calc(100vw - 32px);
+    padding: 9px 16px;
+    border-radius: var(--radius-full);
+    background: var(--dark);
+    color: var(--on-dark);
+    font-size: 12px;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 180ms ease;
+    z-index: 30;
+  }
+  .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 720px) {
+    body { padding: 14px 10px 44px; }
+    .toolbar { top: 6px; border-radius: var(--radius-md); padding: 5px; }
+    .back-link { padding: 0 8px; font-size: 12px; }
+    .toolbar-actions { gap: 6px; }
+    .btn { height: 34px; padding: 0 11px; font-size: 12px; }
+    .sheet { padding: 30px 22px 28px; }
+    .sheet::before { left: 22px; right: 22px; }
+    .doc-head { gap: 14px; padding-bottom: 22px; }
+    .brand-sub { display: none; }
+    .doc-meta { text-align: right; }
+    .doc-intro { padding: 24px 0 20px; }
+    .client-name { font-size: 26px; }
+    .service-name { font-size: 14px; }
+    .price-panel { flex-direction: column; gap: 18px; padding: 20px; }
+    .price-value { font-size: 36px; white-space: normal; }
+    .prepay { flex: none; padding-left: 0; padding-top: 16px; border-left: 0; border-top: 1px solid var(--on-dark-line); }
+    .terms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .doc-foot { flex-direction: column; align-items: flex-start; gap: 16px; }
+    .foot-right { text-align: left; }
+    .made-with { display: none; }
+  }
+
+  @media (max-width: 380px) {
+    .toolbar-actions .btn-secondary { display: none; }
+    .terms-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @page { size: A4; margin: 14mm; }
+  @media print {
+    html, body { background: #FFFFFF !important; }
+    body { display: block; padding: 0; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .toolbar, .toast, .empty-state { display: none !important; }
+    .sheet { width: auto; max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
+    .sheet::before { display: none; }
+    .doc-head { padding-bottom: 20px; }
+    .doc-intro { padding: 22px 0 18px; }
+    .terms { padding-top: 20px; }
+    .section { padding-top: 22px; }
+    .price-panel { padding: 20px 22px; }
+    .price-value { font-size: 40px; }
+    .note { margin-top: 22px; }
+    .doc-foot { margin-top: 26px; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar" id="toolbar">
+  <a class="back-link" href="index.html">← В калькулятор</a>
+  <div class="toolbar-actions">
+    <button class="btn btn-secondary" type="button" id="copyBtn">Скопировать ссылку</button>
+    <button class="btn btn-primary" type="button" id="printBtn">Печать / PDF</button>
+  </div>
+</div>
+
+<main class="sheet" id="sheet" aria-labelledby="clientName">
+  <header class="doc-head">
+    <div class="brand">
+      <span class="brand-mark" id="brandMark" aria-hidden="true">₽</span>
+      <div class="brand-text">
+        <p class="brand-title" id="brandTitle">Смета</p>
+        <p class="brand-sub" id="brandSub">Коммерческое предложение</p>
+      </div>
+    </div>
+    <div class="doc-meta">
+      <p class="doc-date" id="docDate">—</p>
+      <span class="doc-status" id="docStatus">Смета</span>
+    </div>
+  </header>
+
+  <section class="doc-intro">
+    <p class="eyebrow">Клиент</p>
+    <h1 class="client-name" id="clientName">—</h1>
+    <p class="service-name" id="serviceName">—</p>
+  </section>
+
+  <section class="price-panel" aria-label="Стоимость">
+    <div class="price-main">
+      <p class="panel-label">Стоимость работ</p>
+      <p class="price-value" id="priceValue">—</p>
+      <p class="price-note" id="priceNote">Работа, подготовка и согласование.</p>
+    </div>
+    <div class="prepay">
+      <span class="prepay-label" id="prepayLabel">Предоплата</span>
+      <strong class="prepay-value" id="prepayValue">—</strong>
+      <span class="prepay-note" id="prepayNote">Перед началом работы</span>
+    </div>
+  </section>
+
+  <section class="terms" id="termsSection" aria-label="Условия">
+    <div class="terms-grid" id="termsGrid"></div>
+  </section>
+
+  <section class="section" id="scopeSection">
+    <div class="section-head">
+      <h2>Что входит</h2>
+      <span class="section-count" id="scopeCount"></span>
+    </div>
+    <ol class="scope" id="scopeList"></ol>
+  </section>
+
+  <section class="section" id="includesSection">
+    <h2 style="margin-bottom: 12px">В стоимость включено</h2>
+    <ul class="chips" id="includesList"></ul>
+  </section>
+
+  <section class="note">
+    <strong>Как читать смету.</strong> Стоимость фиксирует согласованный объём работ на дату сметы.
+    Дополнительные задачи и правки сверх указанных согласуются отдельно.
+  </section>
+
+  <footer class="doc-foot">
+    <div>
+      <p class="foot-label">Исполнитель</p>
+      <p class="performer" id="performerName">Исполнитель</p>
+      <p class="contacts" id="performerContacts" hidden></p>
+    </div>
+    <div class="foot-right">
+      <p class="validity" id="validityText"></p>
+    </div>
+  </footer>
+</main>
+
+<section class="empty-state" id="emptyState" hidden>
+  <h1>Смета не загружена</h1>
+  <p>Откройте ссылку из калькулятора — в ней уже есть состав работ, цена и условия. Если ссылку сократили или разбили, соберите её заново.</p>
+  <a class="btn" href="index.html">Открыть калькулятор</a>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  function $(id) { return document.getElementById(id); }
+
+  function money(value) {
+    var number = Math.round(Number(value) || 0);
+    try {
+      return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(number) + ' ₽';
+    } catch (e) {
+      return String(number).replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1 ') + ' ₽';
+    }
+  }
+
+  function initials(name) {
+    var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts.slice(0, 2).map(function (part) { return part.charAt(0).toUpperCase(); }).join('') || '₽';
+  }
+
+  function plural(n, one, few, many) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b === 1) return one;
+    if (b >= 2 && b <= 4) return few;
+    return many;
+  }
+
+  function decodePayload() {
+    var hash = String(location.hash || '');
+    var match = hash.match(/(?:^#|&)d=([^&]+)/);
+    if (!match) return null;
+    var base64 = decodeURIComponent(match[1]).replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    var binary = atob(base64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    var json = new TextDecoder('utf-8').decode(bytes);
+    return JSON.parse(json);
+  }
+
+  function safeDate(value) {
+    var date = value ? new Date(value) : new Date();
+    if (isNaN(date.getTime())) date = new Date();
+    return date;
+  }
+
+  function longDate(date) {
+    try {
+      return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch (e) {
+      return date.toLocaleDateString();
+    }
+  }
+
+  var toastTimer = 0;
+  function toast(message) {
+    var node = $('toast');
+    if (!node) return;
+    node.textContent = message;
+    node.classList.add('is-visible');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      node.classList.remove('is-visible');
+    }, 2600);
+  }
+
+  function copyLink() {
+    var url = location.href;
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = url;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy');
+        toast('Ссылка скопирована');
+      } catch (e) {
+        toast('Не удалось скопировать — выделите адрес вручную');
+      }
+      area.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        toast('Ссылка скопирована');
+      }).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function showEmpty() {
+    var sheet = $('sheet');
+    var empty = $('emptyState');
+    var print = $('printBtn');
+    var copy = $('copyBtn');
+    if (sheet) sheet.hidden = true;
+    if (empty) empty.hidden = false;
+    if (print) print.disabled = true;
+    if (copy) copy.disabled = true;
+    document.title = 'Смета не загружена';
+  }
+
+  function render(data) {
+    var date = safeDate(data.d);
+    var price = Math.max(0, Number(data.p) || 0);
+    var terms = Array.isArray(data.t) ? data.t : [];
+    var scope = Array.isArray(data.sc) && data.sc.length ? data.sc : [data.s || 'Работа'];
+    var includes = Array.isArray(data.i) ? data.i : [];
+    var client = String(data.c || '').trim() || 'Клиент';
+    var service = String(data.s || '').trim() || 'Работа';
+    var performer = String(data.pf || '').trim();
+
+    document.title = 'Смета' + (data.c ? ' — ' + client : '');
+    $('brandTitle').textContent = performer || 'Смета';
+    $('brandMark').textContent = performer ? initials(performer) : '₽';
+    $('brandSub').textContent = performer ? 'Смета · коммерческое предложение' : 'Коммерческое предложение';
+    $('docDate').textContent = longDate(date);
+    $('clientName').textContent = client;
+    $('serviceName').textContent = service;
+    $('priceValue').textContent = money(price);
+    $('priceNote').textContent = 'Работа, подготовка и согласование.';
+
+    var prepay = null;
+    terms.forEach(function (term) {
+      if (term && String(term[0] || '').toLowerCase().indexOf('предоплат') === 0) prepay = term;
+    });
+    var percent = 0;
+    if (prepay) {
+      var parsed = parseFloat(String(prepay[1] || '').replace(',', '.').replace(/[^0-9.]/g, ''));
+      percent = isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
+    }
+    $('prepayLabel').textContent = percent > 0 ? 'Предоплата ' + percent + '%' : 'Предоплата';
+    $('prepayValue').textContent = percent > 0 ? money(price * percent / 100) : 'Не требуется';
+    $('prepayNote').textContent = percent >= 100 ? 'Полная оплата при запуске' : (percent > 0 ? 'Перед началом работы' : 'Оплата по факту');
+
+    var termsGrid = $('termsGrid');
+    while (termsGrid.firstChild) termsGrid.removeChild(termsGrid.firstChild);
+    terms.forEach(function (term) {
+      if (!term || term.length < 2) return;
+      var item = document.createElement('div');
+      item.className = 'term';
+      var label = document.createElement('span');
+      label.className = 'term-label';
+      label.textContent = String(term[0]);
+      var value = document.createElement('span');
+      value.className = 'term-value';
+      value.textContent = String(term[1]);
+      item.appendChild(label);
+      item.appendChild(value);
+      termsGrid.appendChild(item);
+    });
+    $('termsSection').hidden = !termsGrid.children.length;
+
+    var scopeList = $('scopeList');
+    while (scopeList.firstChild) scopeList.removeChild(scopeList.firstChild);
+    scope.forEach(function (raw) {
+      var text = String(raw || '').trim();
+      if (!text) return;
+      var li = document.createElement('li');
+      var pieces = text.split(' — ');
+      var strong = document.createElement('strong');
+      strong.textContent = pieces.shift();
+      li.appendChild(strong);
+      if (pieces.length) {
+        var detail = document.createElement('span');
+        detail.textContent = pieces.join(' — ');
+        li.appendChild(detail);
+      }
+      scopeList.appendChild(li);
+    });
+    var count = scopeList.children.length;
+    $('scopeCount').textContent = count + ' ' + plural(count, 'пункт', 'пункта', 'пунктов');
+    $('scopeSection').hidden = count === 0;
+
+    var includesList = $('includesList');
+    while (includesList.firstChild) includesList.removeChild(includesList.firstChild);
+    includes.forEach(function (raw) {
+      var text = String(raw || '').trim();
+      if (!text) return;
+      var li = document.createElement('li');
+      li.textContent = text;
+      includesList.appendChild(li);
+    });
+    $('includesSection').hidden = !includesList.children.length;
+
+    $('performerName').textContent = performer || 'Частный исполнитель';
+    var contacts = $('performerContacts');
+    var contactText = String(data.ct || '').trim();
+    contacts.textContent = contactText;
+    contacts.hidden = !contactText;
+
+    var validity = null;
+    terms.forEach(function (term) {
+      if (term && String(term[0] || '').toLowerCase().indexOf('действует') !== -1) validity = term;
+    });
+    var days = 0;
+    if (validity) {
+      var digits = String(validity[1] || '').match(/\d+/);
+      days = digits ? Math.max(0, parseInt(digits[0], 10)) : 0;
+    }
+    if (days > 0) {
+      var until = new Date(date.getTime() + days * 86400000);
+      $('validityText').textContent = 'Смета действует до ' + longDate(until);
+      $('docStatus').textContent = 'Действует ' + days + ' ' + plural(days, 'день', 'дня', 'дней');
+    } else {
+      $('validityText').textContent = 'Смета действует до согласования';
+      $('docStatus').textContent = 'Смета';
+    }
+  }
+
+  var printBtn = $('printBtn');
+  if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+  var copyBtn = $('copyBtn');
+  if (copyBtn) copyBtn.addEventListener('click', copyLink);
+
+  try {
+    var payload = decodePayload();
+    if (!payload || typeof payload !== 'object' || !payload.s) {
+      showEmpty();
+      return;
+    }
+    render(payload);
+  } catch (e) {
+    showEmpty();
+  }
+})();
+</script>
+</body>
+</html>
