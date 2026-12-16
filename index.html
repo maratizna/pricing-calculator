@@ -21,6 +21,7 @@
     <a href="#calc">Расчёт</a>
     <a href="#history">История</a>
     <a href="calendar.html">Календарь</a>
+    <a href="timer.html">Таймер</a>
     <a href="#formula">Формула</a>
   </nav>
   <div class="topbar-right">
@@ -67,7 +68,7 @@
         <div class="slider-head">
           <label for="hoursInput">Часы работы</label>
           <span class="slider-value">
-            <input class="slider-input" id="hoursInput" type="number" min="0" max="999" step="0.5" value="4" inputmode="decimal" aria-label="Часы работы">
+            <input data-calc="1" class="slider-input" id="hoursInput" type="text" min="0" max="999" step="0.5" value="4" inputmode="decimal" aria-label="Часы работы" autocomplete="off">
             <span class="slider-unit">ч</span>
           </span>
         </div>
@@ -77,7 +78,7 @@
         <div class="slider-head">
           <label for="rateInput">Ставка</label>
           <span class="slider-value">
-            <input class="slider-input slider-input--rate" id="rateInput" type="number" min="0" max="99999" step="50" value="2500" inputmode="decimal" aria-label="Ставка за час">
+            <input data-calc="1" class="slider-input slider-input--rate" id="rateInput" type="text" min="0" max="99999" step="50" value="2500" inputmode="decimal" aria-label="Ставка за час" autocomplete="off">
             <span class="slider-unit">₽/ч</span>
           </span>
         </div>
@@ -90,6 +91,7 @@
 
   <nav class="hero-jump" aria-label="Перейти к разделам">
     <a href="#history">История и оплаты ↓</a>
+    <a href="timer.html">Таймер →</a>
     <a href="#formula">Как считается цена ↓</a>
   </nav>
 
@@ -122,38 +124,42 @@
             <label for="clientName">Заказ <span class="label-hint">для истории и сметы</span></label>
             <input class="input" id="clientName" type="text" placeholder="Например, афиша для бара" autocomplete="off">
           </div>
+          <div class="field field--wide">
+            <label for="orderNote">Комментарий к заказу <span class="label-hint">виден только вам</span></label>
+            <textarea class="input textarea order-note" id="orderNote" rows="2" maxlength="3000" placeholder="Например: клиент просит тёмный вариант, макет нужен к пятнице. В смету и ссылку для клиента не попадёт."></textarea>
+          </div>
           <div class="field">
             <label for="hours">Время работы</label>
             <div class="input-wrap">
-              <input class="input" id="hours" type="number" min="0" step="0.5" value="4" inputmode="decimal">
+              <input data-calc="1" class="input" id="hours" type="text" min="0" step="0.5" value="4" inputmode="decimal" autocomplete="off">
               <span class="unit">ч</span>
             </div>
           </div>
           <div class="field">
             <label for="rate">Ставка</label>
             <div class="input-wrap">
-              <input class="input" id="rate" type="number" min="0" step="50" value="2500" inputmode="decimal">
+              <input data-calc="1" class="input" id="rate" type="text" min="0" step="50" value="2500" inputmode="decimal" autocomplete="off">
               <span class="unit">₽/ч</span>
             </div>
           </div>
           <div class="field">
             <label for="travelHours">Дорога туда и обратно</label>
             <div class="input-wrap">
-              <input class="input" id="travelHours" type="number" min="0" step="0.5" value="1" inputmode="decimal">
+              <input data-calc="1" class="input" id="travelHours" type="text" min="0" step="0.5" value="1" inputmode="decimal" autocomplete="off">
               <span class="unit">ч</span>
             </div>
           </div>
           <div class="field">
             <label for="travelCost">Транспорт и выезд</label>
             <div class="input-wrap">
-              <input class="input" id="travelCost" type="number" min="0" step="50" value="500" inputmode="decimal">
+              <input data-calc="1" class="input" id="travelCost" type="text" min="0" step="50" value="500" inputmode="decimal" autocomplete="off">
               <span class="unit">₽</span>
             </div>
           </div>
           <div class="field quick-extra">
             <label for="urgency">Срочность</label>
             <div class="input-wrap">
-              <input class="input" id="urgency" type="number" min="0" step="5" value="0" inputmode="decimal">
+              <input data-calc="1" class="input" id="urgency" type="text" min="0" step="5" value="0" inputmode="decimal" autocomplete="off">
               <span class="unit">%</span>
             </div>
             <p class="help">Надбавка к работе: срочный заказ, ночь, выходной.</p>
@@ -161,7 +167,7 @@
           <div class="field quick-extra">
             <label for="revisions">Правки и итерации</label>
             <div class="input-wrap">
-              <input class="input" id="revisions" type="number" min="0" step="1" value="0" inputmode="numeric">
+              <input data-calc="1" class="input" id="revisions" type="text" min="0" step="1" value="0" inputmode="decimal" autocomplete="off">
               <span class="unit">круг</span>
             </div>
             <p class="help">Каждый круг — ещё ставка за час.</p>
@@ -179,14 +185,14 @@
             <div class="field">
               <label for="prepayment">Предоплата</label>
               <div class="input-wrap">
-                <input class="input" id="prepayment" type="number" min="0" max="100" step="5" value="50" inputmode="decimal">
+                <input data-calc="1" class="input" id="prepayment" type="text" min="0" max="100" step="5" value="50" inputmode="decimal" autocomplete="off">
                 <span class="unit">%</span>
               </div>
             </div>
             <div class="field">
               <label for="offerValidity">Смета действует</label>
               <div class="input-wrap">
-                <input class="input" id="offerValidity" type="number" min="1" max="365" step="1" value="7" inputmode="numeric">
+                <input data-calc="1" class="input" id="offerValidity" type="text" min="1" max="365" step="1" value="7" inputmode="decimal" autocomplete="off">
                 <span class="unit">дн</span>
               </div>
             </div>
@@ -209,7 +215,7 @@
       <section class="card" id="tasksCard" data-card="tasks" hidden>
         <header class="card-head">
           <h2>Задачи проекта</h2>
-          <p class="card-note">У каждой задачи свои часы. Разбейте её на подзадачи, если нужно</p>
+          <p class="card-note">Часы и ставка у каждой задачи. Перетаскивайте за ручку слева или меняйте порядок стрелками</p>
           <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
         </header>
         <div class="tasks-head" aria-hidden="true"><span>Задача</span><span>Часы</span><span>Ставка</span><span>Сумма</span><span></span></div>
@@ -255,7 +261,7 @@
           <div class="field">
             <label for="tax">Налог или комиссия</label>
             <div class="input-wrap">
-              <input class="input" id="tax" type="number" min="0" max="60" step="1" value="6" inputmode="decimal">
+              <input data-calc="1" class="input" id="tax" type="text" min="0" max="60" step="1" value="6" inputmode="decimal" autocomplete="off">
               <span class="unit">%</span>
             </div>
             <p class="help">Добавляется к цене: столько уйдёт налоговой или платформе.</p>
@@ -263,7 +269,7 @@
           <div class="field">
             <label for="equipment">Оборудование</label>
             <div class="input-wrap">
-              <input class="input" id="equipment" type="number" min="0" step="100" value="0" inputmode="decimal">
+              <input data-calc="1" class="input" id="equipment" type="text" min="0" step="100" value="0" inputmode="decimal" autocomplete="off">
               <span class="unit">₽/мес</span>
             </div>
             <p class="help">Амортизация камеры, ноутбука, света — в месяц.</p>
@@ -271,7 +277,7 @@
           <div class="field">
             <label for="ordersPerMonth">Заказов в месяц</label>
             <div class="input-wrap">
-              <input class="input" id="ordersPerMonth" type="number" min="1" step="1" value="4" inputmode="numeric">
+              <input data-calc="1" class="input" id="ordersPerMonth" type="text" min="1" step="1" value="4" inputmode="decimal" autocomplete="off">
               <span class="unit">шт</span>
             </div>
             <p class="help">На столько заказов делятся подписки и оборудование.</p>
@@ -279,7 +285,7 @@
           <div class="field">
             <label for="goalMonthly">Цель в месяц</label>
             <div class="input-wrap">
-              <input class="input" id="goalMonthly" type="number" min="0" step="1000" value="40000" inputmode="decimal">
+              <input data-calc="1" class="input" id="goalMonthly" type="text" min="0" step="1000" value="40000" inputmode="decimal" autocomplete="off">
               <span class="unit">₽</span>
             </div>
             <p class="help">Сколько хотите зарабатывать — покажем, сколько заказов нужно.</p>
@@ -287,7 +293,7 @@
           <div class="field">
             <label for="markup">Наценка на себестоимость</label>
             <div class="input-wrap">
-              <input class="input" id="markup" type="number" min="0" step="5" value="20" inputmode="decimal">
+              <input data-calc="1" class="input" id="markup" type="text" min="0" step="5" value="20" inputmode="decimal" autocomplete="off">
               <span class="unit">%</span>
             </div>
             <p class="help">Работа плюс расходы, умноженные на этот процент.</p>
@@ -295,7 +301,7 @@
           <div class="field">
             <label for="minPrice">Минимальная цена</label>
             <div class="input-wrap">
-              <input class="input" id="minPrice" type="number" min="0" step="500" value="10000" inputmode="decimal">
+              <input data-calc="1" class="input" id="minPrice" type="text" min="0" step="500" value="10000" inputmode="decimal" autocomplete="off">
               <span class="unit">₽</span>
             </div>
             <p class="help">Если расчёт ниже — цена поднимется до минимума.</p>
@@ -313,7 +319,7 @@
             </div>
             <div class="downtime-controls">
               <div class="input-wrap downtime-input">
-                <input class="input" id="nonWorkingWeeks" type="number" min="0" max="51" step="1" value="6" inputmode="decimal">
+                <input data-calc="1" class="input" id="nonWorkingWeeks" type="text" min="0" max="51" step="1" value="6" inputmode="decimal" autocomplete="off">
                 <span class="unit" id="downtimeUnit">нед</span>
               </div>
               <label class="downtime-source" for="downtimeCalendar">
@@ -358,14 +364,14 @@
             <div class="field">
               <label for="internIncome">Доход на стажировке</label>
               <div class="input-wrap">
-                <input class="input" id="internIncome" type="number" min="0" step="1000" value="18000" inputmode="decimal">
+                <input data-calc="1" class="input" id="internIncome" type="text" min="0" step="1000" value="18000" inputmode="decimal" autocomplete="off">
                 <span class="unit">₽/мес</span>
               </div>
             </div>
             <div class="field">
               <label for="internHours">Часов в неделю</label>
               <div class="input-wrap">
-                <input class="input" id="internHours" type="number" min="1" step="1" value="12" inputmode="decimal">
+                <input data-calc="1" class="input" id="internHours" type="text" min="1" step="1" value="12" inputmode="decimal" autocomplete="off">
                 <span class="unit">ч/нед</span>
               </div>
             </div>
@@ -452,6 +458,7 @@
       <button class="btn btn-ghost btn-small btn-danger" type="button" id="clearHistoryBtn">Очистить</button>
     </div>
     <p class="file-status" id="fileStatus">История хранится в этом браузере. Скачайте JSON, чтобы не потерять её при очистке кэша.</p>
+    <p class="history-help">В «Деталях» заказа — ваш комментарий, состав сметы и расходы, которые появились уже после её оформления. Они уменьшают фактический доход, но не меняют цену в смете.</p>
 
     <div class="table-wrap">
       <table class="history-table">

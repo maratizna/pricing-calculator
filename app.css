@@ -1795,3 +1795,255 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 
 
+/* ---------- устойчивый интерфейс: задачи, формулы, комментарий ---------- */
+[hidden] { display: none !important; }
+
+.textarea {
+  height: auto;
+  min-height: 74px;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+  font-family: inherit;
+}
+.order-note { min-height: 76px; }
+.field label .label-hint { margin-left: 4px; }
+
+.input.calc-invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.tasks { gap: 10px; }
+
+.task-item {
+  min-width: 0;
+  padding: 10px 10px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+.task-item:focus-within { border-color: var(--accent-line); }
+.task-item.is-dragging { opacity: 0.55; border-color: var(--accent); box-shadow: var(--accent-ring); }
+
+.task-item .task-row {
+  grid-template-columns: minmax(0, 1fr) 66px 94px 86px 88px;
+  gap: 6px;
+}
+.tasks-head {
+  grid-template-columns: minmax(0, 1fr) 66px 94px 86px 88px;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+}
+.task-name-cell { gap: 4px; }
+.task-drag-handle {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: -2px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.task-drag-handle:hover { background: var(--surface-2); color: var(--ink); }
+.task-drag-handle:active { cursor: grabbing; }
+.task-toggle { width: 22px; height: 28px; }
+.task-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0; }
+.task-actions .icon-btn { width: 28px; height: 32px; }
+.task-actions .task-move { font-size: 15px; color: var(--ink-soft); }
+.task-actions .task-move:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.task-actions .task-remove { font-size: 20px; }
+.task-actions .icon-btn:disabled { opacity: 0.28; cursor: default; background: transparent; color: var(--muted); }
+.task-item .task-sum { line-height: 1.2; }
+
+.task-item .subtasks {
+  margin: 10px 0 2px;
+  padding: 10px 0 0 12px;
+  gap: 8px;
+}
+.task-item .sub-row-task {
+  grid-template-columns: minmax(0, 1fr) 72px 98px 86px 30px;
+  gap: 6px;
+}
+.task-item .sub-row-task .icon-btn { width: 30px; height: 32px; }
+.subtask-hint { line-height: 1.45; }
+
+.task-item .task-expenses { gap: 7px; }
+.task-expense-row {
+  grid-template-columns: minmax(0, 1fr) 68px 76px 106px 84px 30px;
+  gap: 6px;
+}
+.task-expense-row .input { height: 34px; padding: 0 8px; font-size: var(--text-sm); }
+.task-expense-row .task-expense-qty,
+.task-expense-row .task-expense-price { text-align: right; }
+.task-expense-row .task-expense-unit { text-align: center; color: var(--ink-soft); }
+.task-expense-row .task-expense-price-wrap .input { padding-right: 26px; }
+.task-expense-sum {
+  text-align: right;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- история: детали, комментарий и расходы после сметы ---------- */
+.history-help { margin: -4px 0 14px; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
+.history-name-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.history-name-btn { line-height: 1.35; }
+.history-name-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.history-time-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.history-task-time { margin-left: 6px; }
+.history-more {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.history-more:hover, .history-more[aria-expanded="true"] { color: var(--accent); }
+.history-detail-row > td {
+  padding: 0 0 14px !important;
+  border-bottom: 1px solid var(--line-strong) !important;
+  background: transparent !important;
+  white-space: normal !important;
+}
+.history-detail-row:hover > td { background: transparent !important; }
+.history-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  white-space: normal;
+  text-align: left;
+}
+.history-detail-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.history-detail-label { font-size: var(--text-label); font-weight: 600; color: var(--ink-soft); }
+.history-detail-label span { margin-left: 5px; font-weight: 400; color: var(--muted); }
+.history-note { width: 100%; min-height: 82px; background: var(--surface); font-size: var(--text-base); }
+.history-estimate { margin-top: 2px; padding-top: 10px; }
+.history-estimate summary { font-size: var(--text-sm); font-weight: 600; color: var(--ink-soft); }
+.history-lines { display: flex; flex-direction: column; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.history-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--text-sm); line-height: 1.45; }
+.history-lines li span { min-width: 0; color: var(--ink-soft); overflow-wrap: anywhere; }
+.history-lines li b { flex: none; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-lines .history-line-sub { padding-left: 10px; }
+.history-lines .history-line-sub span { color: var(--muted); }
+.history-lines .history-line-sub b { font-weight: 500; color: var(--muted); }
+.history-lines .history-line-item { padding-top: 5px; border-top: 1px dashed var(--line); }
+
+.history-detail-costs {
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.history-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.history-detail-head h4 { margin: 0; font-family: inherit; font-size: var(--text-base); font-weight: 600; }
+.history-detail-help { margin: 4px 0 10px; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
+.history-extra-list { display: flex; flex-direction: column; gap: 6px; }
+.history-extra-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px 86px 90px 78px 28px;
+  align-items: center;
+  gap: 5px;
+}
+.history-extra-row .input { height: 32px; padding: 0 7px; font-size: var(--text-sm); }
+.history-extra-row .hist-extra-qty, .history-extra-row .hist-extra-price { text-align: right; }
+.history-extra-row .hist-extra-unit { text-align: center; color: var(--ink-soft); }
+.history-extra-row .hist-extra-price-wrap .input { padding-right: 23px; }
+.history-extra-row .hist-extra-price-wrap .unit { right: 6px; font-size: var(--text-xs); }
+.history-extra-sum { color: var(--ink-soft); font-size: var(--text-sm); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-extra-row .icon-btn { width: 28px; height: 28px; }
+.history-extra-empty { padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
+.history-facts { display: flex; flex-direction: column; gap: 0; margin: 11px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.history-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: var(--text-sm); }
+.history-facts dt { color: var(--muted); }
+.history-facts dd { margin: 0; color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-facts .history-fact-net { margin-top: 3px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--text-base); }
+.history-facts .history-fact-net dt { color: var(--ink); font-weight: 650; }
+.history-facts .history-fact-net dd { font-weight: 700; }
+
+@media (max-width: 980px) {
+  .history-detail { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+@media (max-width: 720px) {
+  .task-item .task-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 86px;
+    grid-template-areas:
+      "name name actions"
+      "hours rate sum";
+    gap: 8px 7px;
+  }
+  .task-item .task-name-cell { grid-area: name; padding-right: 0; }
+  .task-item .task-actions { grid-area: actions; align-self: start; justify-self: end; }
+  .task-item .task-hours-wrap { grid-area: hours; }
+  .task-item .task-rate-wrap { grid-area: rate; }
+  .task-item .task-sum { grid-area: sum; align-self: center; }
+  .tasks-head { display: none; }
+  .task-item .sub-row-task {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px;
+    grid-template-areas:
+      "name name del"
+      "hours rate sum";
+    gap: 8px 7px;
+  }
+  .task-item .sub-row-task .sub-name { grid-area: name; }
+  .task-item .sub-row-task .task-hours-wrap { grid-area: hours; }
+  .task-item .sub-row-task .task-rate-wrap { grid-area: rate; }
+  .task-item .sub-row-task .task-sum { grid-area: sum; }
+  .task-item .sub-row-task .icon-btn { grid-area: del; justify-self: end; }
+  .task-expense-row {
+    grid-template-columns: 54px 58px minmax(0, 1fr) 72px 28px;
+    grid-template-areas:
+      "name name name name del"
+      "qty unit price sum .";
+    gap: 7px 5px;
+  }
+  .task-expense-row .task-expense-name { grid-area: name; }
+  .task-expense-row .task-expense-qty { grid-area: qty; }
+  .task-expense-row .task-expense-unit { grid-area: unit; }
+  .task-expense-row .task-expense-price-wrap { grid-area: price; }
+  .task-expense-row .task-expense-sum { grid-area: sum; }
+  .task-expense-row > .icon-btn { grid-area: del; justify-self: end; }
+  .history-detail { padding: 13px; gap: 12px; }
+  .history-detail-costs { padding: 12px 10px; }
+  .history-extra-row {
+    grid-template-columns: minmax(0, 1fr) 54px 58px 86px 28px;
+    grid-template-areas:
+      "name name name name del"
+      "qty unit price sum .";
+    gap: 7px 5px;
+  }
+  .history-extra-row .hist-extra-name { grid-area: name; }
+  .history-extra-row .hist-extra-qty { grid-area: qty; }
+  .history-extra-row .hist-extra-unit { grid-area: unit; }
+  .history-extra-row .hist-extra-price-wrap { grid-area: price; }
+  .history-extra-row .history-extra-sum { grid-area: sum; }
+  .history-extra-row > .icon-btn { grid-area: del; justify-self: end; }
+}
+

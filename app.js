@@ -44,6 +44,8 @@
   var lastFormula = null;
   var el = {};
   var openTasks = {};
+  var openHistory = {};
+  var dragTaskId = null;
 
   var moneyFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
   var numFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
@@ -55,6 +57,100 @@
     if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
     var n = parseFloat(String(value == null ? '' : value).replace(',', '.'));
     return Number.isFinite(n) ? n : 0;
+  }
+
+  // Арифметика для сумм: только числа и + - * / со скобками, без eval.
+  function evalFormula(value) {
+    var src = String(value == null ? '' : value).trim().replace(/\s+/g, '').replace(/,/g, '.').replace(/[×хх]/gi, '*').replace(/[÷:]/g, '/');
+    if (!src) return 0;
+    var pos = 0;
+    function expr() {
+      var v = term();
+      while (src[pos] === '+' || src[pos] === '-') {
+        var op = src[pos++];
+        var b = term();
+        v = op === '+' ? v + b : v - b;
+      }
+      return v;
+    }
+    function term() {
+      var v = factor();
+      while (src[pos] === '*' || src[pos] === '/') {
+        var op = src[pos++];
+        var b = factor();
+        if (op === '/' && b === 0) throw new Error('Деление на ноль');
+        v = op === '*' ? v * b : v / b;
+      }
+      return v;
+    }
+    function factor() {
+      if (src[pos] === '+' || src[pos] === '-') {
+        var sign = src[pos++];
+        var v = factor();
+        return sign === '-' ? -v : v;
+      }
+      if (src[pos] === '(') {
+        pos++;
+        var inner = expr();
+        if (src[pos] !== ')') throw new Error('Не закрыта скобка');
+        pos++;
+        return inner;
+      }
+      var m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(src.slice(pos));
+      if (!m) throw new Error('Ожидается число');
+      pos += m[0].length;
+      var n = Number(m[0]);
+      if (!Number.isFinite(n)) throw new Error('Слишком большое число');
+      return n;
+    }
+    var result = expr();
+    if (pos < src.length) throw new Error('Непонятный знак');
+    if (!Number.isFinite(result)) throw new Error('Результат не число');
+    return Math.round((result + Number.EPSILON) * 1e6) / 1e6;
+  }
+
+  function calcInputError(input, message) {
+    input.classList.add('calc-invalid');
+    input.setAttribute('aria-invalid', 'true');
+    if (message) toast(message);
+  }
+
+  function calcInputOk(input, value) {
+    input.classList.remove('calc-invalid');
+    input.removeAttribute('aria-invalid');
+    input.value = String(value);
+    input._calcLast = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function commitCalcInput(input, announce) {
+    if (!input || !input.hasAttribute || !input.hasAttribute('data-calc')) return false;
+    var raw = input.value;
+    try {
+      var result = evalFormula(raw);
+      if (result < 0) throw new Error('Число не может быть отрицательным');
+      if (result > 1e15) throw new Error('Слишком большое число');
+      var changed = raw.trim() !== String(result);
+      input.classList.remove('calc-invalid');
+      input.removeAttribute('aria-invalid');
+      input._calcLast = result;
+      if (changed) calcInputOk(input, result);
+      if (announce && changed) toast(raw.trim() + ' = ' + fmtNum(result));
+      return true;
+    } catch (e) {
+      var fallback = typeof input._calcLast === 'number' && Number.isFinite(input._calcLast) ? input._calcLast : num(input.value);
+      calcInputOk(input, fallback);
+      calcInputError(input, (input.getAttribute('aria-label') || 'Поле') + ': ' + (e.message || 'неверное выражение') + '. Вернул ' + fmtNum(fallback) + '.');
+      return false;
+    }
+  }
+
+  function markCalcInput(input) {
+    input.type = 'text';
+    input.setAttribute('data-calc', '1');
+    input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('autocomplete', 'off');
+    return input;
   }
 
   function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
@@ -214,6 +310,7 @@
       urgency: 0, revisions: 0, tax: 6, nonWorkingWeeks: 6, downtimeUnit: 'weeks', downtimeSource: 'manual', downtimeYear: new Date().getFullYear(), subsMonthly: 0, equipment: 0,
       ordersPerMonth: 4, goalMonthly: 40000, markup: 20, minPrice: 10000,
       internIncome: 18000, internHours: 12,
+      orderNote: '',
       offerDeadline: '5 рабочих дней', prepayment: 50, offerValidity: 7,
       offerClient: '', performer: '', contacts: ''
     };
@@ -243,14 +340,17 @@
 
   function normalizeExpense(e) {
     if (!e || typeof e !== 'object') return null;
+    var hasQty = e.qty !== undefined || e.price !== undefined;
     return {
       id: e.id || uid(),
       name: String(e.name || ''),
-      amount: Math.max(0, num(e.amount))
+      qty: Math.max(0, num(hasQty ? e.qty : 1)),
+      unit: String(e.unit || (hasQty ? 'шт' : '₽')).slice(0, 24),
+      price: Math.max(0, num(hasQty ? e.price : e.amount))
     };
   }
 
-  function expenseSum(row) { return Math.max(0, num(row && row.amount)); }
+  function expenseSum(row) { return Math.max(0, num(row && row.qty)) * Math.max(0, num(row && row.price)); }
 
   function taskExpenseSum(t) {
     var total = 0;
@@ -844,7 +944,7 @@
 
     var qty = document.createElement('input');
     qty.className = 'input item-qty';
-    qty.type = 'number';
+    markCalcInput(qty);
     qty.min = '0';
     qty.step = '1';
     qty.value = String(it.qty);
@@ -855,7 +955,7 @@
 
     var price = document.createElement('input');
     price.className = 'input item-price';
-    price.type = 'number';
+    markCalcInput(price);
     price.min = '0';
     price.step = '10';
     price.value = String(Math.round(it.price));
@@ -933,7 +1033,7 @@
     priceWrap.className = 'input-wrap';
     var price = document.createElement('input');
     price.className = 'input sub-price';
-    price.type = 'number';
+    markCalcInput(price);
     price.min = '0';
     price.step = '50';
     price.value = String(Math.round(num(sub.price)));
@@ -1026,10 +1126,22 @@
     var nameCell = document.createElement('div');
     nameCell.className = 'task-name-cell';
 
+    var drag = document.createElement('button');
+    drag.type = 'button';
+    drag.className = 'task-drag-handle';
+    drag.draggable = true;
+    drag.setAttribute('data-drag-handle', '1');
+    drag.title = 'Перетащить задачу';
+    drag.setAttribute('aria-label', 'Перетащить задачу: ' + (task.name || 'без названия'));
+    drag.textContent = '⋮⋮';
+    nameCell.appendChild(drag);
+
     var toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'task-toggle';
     toggle.setAttribute('data-action', 'toggle-task');
+    toggle.setAttribute('data-task-id', task.id);
+    toggle.setAttribute('aria-controls', 'subtasks-' + task.id);
     toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     toggle.setAttribute('aria-label', isOpen ? 'Свернуть детали задачи' : 'Показать детали задачи');
     var chev = document.createElement('span');
@@ -1069,7 +1181,7 @@
     hoursWrap.className = 'input-wrap task-hours-wrap';
     var hours = document.createElement('input');
     hours.className = 'input task-hours';
-    hours.type = 'number';
+    markCalcInput(hours);
     hours.min = '0';
     hours.step = '0.5';
     hours.value = String(Math.round(metrics.hours * 100) / 100);
@@ -1087,7 +1199,7 @@
     rateWrap.className = 'input-wrap task-rate-wrap';
     var rate = document.createElement('input');
     rate.className = 'input task-rate';
-    rate.type = 'number';
+    markCalcInput(rate);
     rate.min = '0';
     rate.step = '50';
     rate.value = String(Math.round(metrics.rate));
@@ -1113,19 +1225,28 @@
       sum.appendChild(expNote);
     }
 
-    var del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'icon-btn';
-    del.textContent = '×';
-    del.title = 'Убрать задачу';
-    del.setAttribute('aria-label', 'Убрать задачу');
-    del.setAttribute('data-action', 'remove');
+    var actions = document.createElement('div');
+    actions.className = 'task-actions';
+    [
+      { action: 'move-task-up', label: '↑', title: 'Поднять задачу выше', aria: 'Поднять задачу выше' },
+      { action: 'move-task-down', label: '↓', title: 'Опустить задачу ниже', aria: 'Опустить задачу ниже' },
+      { action: 'remove', label: '×', title: 'Убрать задачу', aria: 'Убрать задачу' }
+    ].forEach(function (item, idx) {
+      var actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'icon-btn' + (idx === 2 ? ' task-remove' : ' task-move');
+      actionBtn.textContent = item.label;
+      actionBtn.title = item.title;
+      actionBtn.setAttribute('aria-label', item.aria);
+      actionBtn.setAttribute('data-action', item.action);
+      actions.appendChild(actionBtn);
+    });
 
     row.appendChild(nameCell);
     row.appendChild(hoursWrap);
     row.appendChild(rateWrap);
     row.appendChild(sum);
-    row.appendChild(del);
+    row.appendChild(actions);
     return row;
   }
 
@@ -1147,7 +1268,7 @@
     hoursWrap.className = 'input-wrap task-hours-wrap';
     var hours = document.createElement('input');
     hours.className = 'input task-hours';
-    hours.type = 'number';
+    markCalcInput(hours);
     hours.min = '0';
     hours.step = '0.5';
     hours.value = String(sub.hours);
@@ -1163,7 +1284,7 @@
     rateWrap.className = 'input-wrap task-rate-wrap';
     var rate = document.createElement('input');
     rate.className = 'input task-rate';
-    rate.type = 'number';
+    markCalcInput(rate);
     rate.min = '0';
     rate.step = '50';
     rate.value = String(sub.rate);
@@ -1211,21 +1332,46 @@
     name.setAttribute('data-field', 'name');
     name.setAttribute('aria-label', 'Название доп. расхода задачи');
 
-    var wrap = document.createElement('div');
-    wrap.className = 'input-wrap';
-    var amount = document.createElement('input');
-    amount.className = 'input task-expense-amount';
-    amount.type = 'number';
-    amount.min = '0';
-    amount.step = '10';
-    amount.value = String(Math.round(expenseSum(exp)));
-    amount.setAttribute('data-field', 'amount');
-    amount.setAttribute('aria-label', 'Сумма доп. расхода задачи');
-    var unit = document.createElement('span');
-    unit.className = 'unit';
-    unit.textContent = '₽';
-    wrap.appendChild(amount);
-    wrap.appendChild(unit);
+    var qty = document.createElement('input');
+    qty.className = 'input task-expense-qty';
+    markCalcInput(qty);
+    qty.value = String(num(exp.qty));
+    qty.placeholder = 'Кол-во';
+    qty.title = 'Количество (можно формулу, например 2 + 1)';
+    qty.setAttribute('data-field', 'qty');
+    qty.setAttribute('aria-label', 'Количество');
+
+    var unit = document.createElement('input');
+    unit.className = 'input task-expense-unit';
+    unit.type = 'text';
+    unit.value = exp.unit || 'шт';
+    unit.placeholder = 'ед.';
+    unit.maxLength = 24;
+    unit.title = 'Единица: шт, токенов, символов, минут…';
+    unit.setAttribute('data-field', 'unit');
+    unit.setAttribute('aria-label', 'Единица измерения');
+
+    var priceWrap = document.createElement('div');
+    priceWrap.className = 'input-wrap task-expense-price-wrap';
+    var price = document.createElement('input');
+    price.className = 'input task-expense-price';
+    markCalcInput(price);
+    price.value = String(num(exp.price));
+    price.placeholder = 'Цена';
+    price.title = 'Цена за единицу';
+    price.setAttribute('data-field', 'price');
+    price.setAttribute('aria-label', 'Цена за единицу');
+    var rub = document.createElement('span');
+    rub.className = 'unit';
+    rub.textContent = '₽';
+    priceWrap.appendChild(price);
+    priceWrap.appendChild(rub);
+
+    var sum = document.createElement('div');
+    sum.className = 'task-expense-sum';
+    var strong = document.createElement('strong');
+    strong.textContent = fmtMoney(expenseSum(exp));
+    sum.appendChild(strong);
 
     var del = document.createElement('button');
     del.type = 'button';
@@ -1236,7 +1382,10 @@
     del.setAttribute('data-action', 'remove-task-expense');
 
     row.appendChild(name);
-    row.appendChild(wrap);
+    row.appendChild(qty);
+    row.appendChild(unit);
+    row.appendChild(priceWrap);
+    row.appendChild(sum);
     row.appendChild(del);
     return row;
   }
@@ -1244,6 +1393,7 @@
   function buildSubtasks(task) {
     var box = document.createElement('div');
     box.className = 'subtasks';
+    box.id = 'subtasks-' + task.id;
     box.setAttribute('data-task-id', task.id);
 
     if (!task.subs.length) {
@@ -1273,7 +1423,7 @@
     var label = document.createElement('span');
     label.textContent = 'Доп. расходы задачи';
     var total = document.createElement('strong');
-    total.textContent = taskExpenseSum(task) > 0 ? fmtMoney(taskExpenseSum(task)) : '0 ₽';
+    total.textContent = fmtMoney(taskExpenseSum(task));
     head.appendChild(label);
     head.appendChild(total);
     expenses.appendChild(head);
@@ -1285,7 +1435,7 @@
     var addExpense = document.createElement('button');
     addExpense.type = 'button';
     addExpense.className = 'btn btn-ghost btn-small task-expense-add';
-    addExpense.textContent = '+ Расход в ₽';
+    addExpense.textContent = '+ Расход';
     addExpense.setAttribute('data-action', 'add-task-expense');
     expenses.appendChild(addExpense);
 
@@ -1300,12 +1450,28 @@
       if (!t.id) t.id = uid();
       if (!Array.isArray(t.subs)) t.subs = [];
       if (!Array.isArray(t.expenses)) t.expenses = [];
-      el.tasksList.appendChild(createTaskRow(t));
+      var item = document.createElement('div');
+      item.className = 'task-item';
+      item.setAttribute('data-id', t.id);
+      item.appendChild(createTaskRow(t));
       var isOpen = openTasks[t.id] !== undefined ? !!openTasks[t.id] : (t.subs.length > 0 || t.expenses.length > 0);
-      if (isOpen) el.tasksList.appendChild(buildSubtasks(t));
+      if (isOpen) item.appendChild(buildSubtasks(t));
+      el.tasksList.appendChild(item);
     });
     if (el.tasksEmpty) el.tasksEmpty.hidden = state.tasks.length > 0;
+    updateMoveButtons();
     updateTasksTotals();
+  }
+
+  function updateMoveButtons() {
+    if (!el.tasksList) return;
+    var items = el.tasksList.querySelectorAll('.task-item');
+    for (var i = 0; i < items.length; i++) {
+      var up = items[i].querySelector('[data-action="move-task-up"]');
+      var down = items[i].querySelector('[data-action="move-task-down"]');
+      if (up) up.disabled = i === 0;
+      if (down) down.disabled = i === items.length - 1;
+    }
   }
 
   function refreshTaskRow(task) {
@@ -1317,8 +1483,17 @@
     var rate = row.querySelector('.task-rate');
     var sum = row.querySelector('.task-sum');
     var strong = sum ? sum.querySelector('strong') : null;
-    if (hours) hours.value = String(Math.round(metrics.hours * 100) / 100);
-    if (rate) rate.value = String(Math.round(metrics.rate));
+    var hasSubs = metrics.subs > 0;
+    if (hours) {
+      hours.disabled = hasSubs;
+      hours.title = hasSubs ? 'Сумма часов по подзадачам' : 'Часы на задачу';
+      if (document.activeElement !== hours) hours.value = String(Math.round(metrics.hours * 100) / 100);
+    }
+    if (rate) {
+      rate.disabled = hasSubs;
+      rate.title = hasSubs ? 'Средняя ставка по подзадачам' : 'Ставка задачи';
+      if (document.activeElement !== rate) rate.value = String(Math.round(metrics.rate));
+    }
     if (strong) strong.textContent = fmtMoney(metrics.work);
     if (sum) {
       var note = sum.querySelector('.task-expense-note');
@@ -1332,6 +1507,25 @@
       } else if (note) {
         note.remove();
       }
+    }
+    var nameCell = row.querySelector('.task-name-cell');
+    if (nameCell) {
+      var count = nameCell.querySelector('.sub-count');
+      if (hasSubs) {
+        if (!count) {
+          count = document.createElement('span');
+          count.className = 'sub-count';
+          var chip = nameCell.querySelector('.task-expense-chip');
+          nameCell.insertBefore(count, chip);
+        }
+        count.textContent = String(metrics.subs);
+        count.title = metrics.subs + ' ' + pluralSubs(metrics.subs);
+        count.setAttribute('aria-label', metrics.subs + ' ' + pluralSubs(metrics.subs));
+      } else if (count) {
+        count.remove();
+      }
+      var drag = nameCell.querySelector('.task-drag-handle');
+      if (drag) drag.setAttribute('aria-label', 'Перетащить задачу: ' + (task.name || 'без названия'));
     }
     var chip = row.querySelector('.task-expense-chip');
     if (chip) {
@@ -1363,10 +1557,14 @@
       if (!expense) return;
       var expenseField = target.getAttribute('data-field');
       if (expenseField === 'name') expense.name = target.value;
-      else if (expenseField === 'amount') expense.amount = Math.max(0, num(target.value));
+      else if (expenseField === 'qty') expense.qty = Math.max(0, num(target.value));
+      else if (expenseField === 'unit') expense.unit = target.value.slice(0, 24);
+      else if (expenseField === 'price') expense.price = Math.max(0, num(target.value));
+      var expSum = expenseRow.querySelector('.task-expense-sum strong');
+      if (expSum) expSum.textContent = fmtMoney(expenseSum(expense));
       var expBox = expenseRow.closest('.task-expenses');
       var expTotal = expBox ? expBox.querySelector('.task-expenses-head strong') : null;
-      if (expTotal) expTotal.textContent = taskExpenseSum(expenseTask) > 0 ? fmtMoney(taskExpenseSum(expenseTask)) : '0 ₽';
+      if (expTotal) expTotal.textContent = fmtMoney(taskExpenseSum(expenseTask));
       refreshTaskRow(expenseTask);
       updateTasksTotals();
       recalc();
@@ -1402,9 +1600,7 @@
     if (field === 'name') task.name = target.value;
     else if (field === 'hours') task.hours = Math.max(0, num(target.value));
     else if (field === 'rate') task.rate = Math.max(0, num(target.value));
-    var metrics = taskStats(task);
-    var sum = row.querySelector('.task-sum strong');
-    if (sum) sum.textContent = fmtMoney(metrics.work);
+    refreshTaskRow(task);
     updateTasksTotals();
     renderForm();
     recalc();
@@ -1417,22 +1613,36 @@
     if (!Array.isArray(task.subs)) task.subs = [];
     var first = task.subs.length === 0;
     var metrics = taskStats(task);
-    task.subs.push({
+    var sub = {
       id: uid(),
       name: '',
       hours: first ? Math.max(0, num(task.hours)) : 1,
       rate: first ? Math.max(0, num(task.rate)) : Math.round(metrics.rate || num(task.rate) || 0)
-    });
+    };
+    task.subs.push(sub);
     openTasks[task.id] = true;
-    renderTasks();
+    var item = el.tasksList.querySelector('.task-item[data-id="' + task.id + '"]');
+    var box = item ? item.querySelector('.subtasks') : null;
+    var addedRow = null;
+    if (!box && item) {
+      box = buildSubtasks(task);
+      item.appendChild(box);
+      addedRow = box.querySelector('.sub-row-task[data-sub-id="' + sub.id + '"]');
+    } else if (box) {
+      var hint = box.querySelector('.subtask-hint');
+      if (hint) hint.remove();
+      addedRow = createSubRow(task, sub);
+      var actions = box.querySelector('.row-actions');
+      box.insertBefore(addedRow, actions || box.querySelector('.task-expenses'));
+    }
+    refreshTaskRow(task);
     renderForm();
     recalc();
     scheduleSave();
     toast(first ? 'Задача разбита: правьте часы и ставку в подзадачах' : 'Подзадача добавлена');
-    var rows = el.tasksList.querySelectorAll('.sub-row-task');
-    if (rows.length) {
-      var last = rows[rows.length - 1].querySelector('.sub-name');
-      if (last) last.focus();
+    if (addedRow) {
+      var nameInput = addedRow.querySelector('.sub-name');
+      if (nameInput) nameInput.focus({ preventScroll: true });
     }
   }
 
@@ -1440,17 +1650,67 @@
     var task = findTask(taskId);
     if (!task) return;
     if (!Array.isArray(task.expenses)) task.expenses = [];
-    task.expenses.push({ id: uid(), name: '', amount: 0 });
+    var exp = { id: uid(), name: '', qty: 1, unit: 'шт', price: 0 };
+    task.expenses.push(exp);
     openTasks[task.id] = true;
-    renderTasks();
+    var item = el.tasksList.querySelector('.task-item[data-id="' + task.id + '"]');
+    var box = item ? item.querySelector('.subtasks') : null;
+    var addedRow = null;
+    if (!box && item) {
+      box = buildSubtasks(task);
+      item.appendChild(box);
+      addedRow = box.querySelector('.task-expense-row[data-expense-id="' + exp.id + '"]');
+    } else if (box) {
+      var expBox = box.querySelector('.task-expenses');
+      addedRow = createTaskExpenseRow(task, exp);
+      expBox.insertBefore(addedRow, expBox.querySelector('.task-expense-add'));
+    }
+    refreshTaskRow(task);
     recalc();
     scheduleSave();
-    var rows = el.tasksList.querySelectorAll('.task-expense-row');
-    if (rows.length) {
-      var last = rows[rows.length - 1].querySelector('.task-expense-name');
-      if (last) last.focus();
-    }
     toast('Доп. расход добавлен к задаче');
+    if (addedRow) {
+      var expenseName = addedRow.querySelector('.task-expense-name');
+      if (expenseName) expenseName.focus({ preventScroll: true });
+    }
+  }
+
+  function setTaskExpanded(taskId, open) {
+    var item = el.tasksList.querySelector('.task-item[data-id="' + taskId + '"]');
+    if (!item) return;
+    openTasks[taskId] = !!open;
+    var controls = item.querySelectorAll('.task-row [data-action="toggle-task"]');
+    for (var i = 0; i < controls.length; i++) {
+      controls[i].setAttribute('aria-expanded', open ? 'true' : 'false');
+      controls[i].setAttribute('aria-label', open ? 'Свернуть детали задачи' : 'Показать детали задачи');
+    }
+    var box = item.querySelector('.subtasks');
+    if (open) {
+      if (!box) {
+        var task = findTask(taskId);
+        if (task) item.appendChild(buildSubtasks(task));
+      }
+    } else if (box) {
+      box.remove();
+    }
+  }
+
+  function moveTask(taskId, delta) {
+    var index = state.tasks.findIndex(function (t) { return t.id === taskId; });
+    var nextIndex = index + delta;
+    if (index < 0 || nextIndex < 0 || nextIndex >= state.tasks.length) return;
+    var item = el.tasksList.querySelector('.task-item[data-id="' + taskId + '"]');
+    if (!item) return;
+    state.tasks.splice(nextIndex, 0, state.tasks.splice(index, 1)[0]);
+    var items = el.tasksList.querySelectorAll('.task-item');
+    if (delta < 0) el.tasksList.insertBefore(item, items[index - 1]);
+    else el.tasksList.insertBefore(item, items[index + 1].nextElementSibling);
+    updateMoveButtons();
+    recalc();
+    scheduleSave();
+    var same = item.querySelector('[data-action="' + (delta < 0 ? 'move-task-up' : 'move-task-down') + '"]');
+    if (same && same.disabled) same = item.querySelector('[data-action="' + (delta < 0 ? 'move-task-down' : 'move-task-up') + '"]');
+    if (same) same.focus({ preventScroll: true });
   }
 
   function onTasksClick(event) {
@@ -1462,12 +1722,7 @@
       var toggleRow = btn.closest('.task-row');
       if (!toggleRow) return;
       var id = toggleRow.getAttribute('data-id');
-      var taskForToggle = findTask(id);
-      var current = openTasks[id] !== undefined
-        ? !!openTasks[id]
-        : !!(taskForToggle && ((taskForToggle.subs && taskForToggle.subs.length) || (taskForToggle.expenses && taskForToggle.expenses.length)));
-      openTasks[id] = !current;
-      renderTasks();
+      setTaskExpanded(id, btn.getAttribute('aria-expanded') !== 'true');
       return;
     }
 
@@ -1483,6 +1738,12 @@
       return;
     }
 
+    if (action === 'move-task-up' || action === 'move-task-down') {
+      var item = btn.closest('.task-item');
+      if (item) moveTask(item.getAttribute('data-id'), action === 'move-task-up' ? -1 : 1);
+      return;
+    }
+
     if (action === 'remove-task-expense') {
       var expenseRow = btn.closest('.task-expense-row');
       if (!expenseRow) return;
@@ -1491,8 +1752,12 @@
       expenseTask.expenses = (expenseTask.expenses || []).filter(function (e) {
         return e.id !== expenseRow.getAttribute('data-expense-id');
       });
-      openTasks[expenseTask.id] = true;
-      renderTasks();
+      var expBox = expenseRow.closest('.task-expenses');
+      expenseRow.remove();
+      var expTotal = expBox ? expBox.querySelector('.task-expenses-head strong') : null;
+      if (expTotal) expTotal.textContent = fmtMoney(taskExpenseSum(expenseTask));
+      refreshTaskRow(expenseTask);
+      updateTasksTotals();
       recalc();
       scheduleSave();
       return;
@@ -1503,14 +1768,22 @@
       if (!subRow) return;
       var task = findTask(subRow.getAttribute('data-task-id'));
       if (!task) return;
+      var subBox = subRow.closest('.subtasks');
       if (task.subs.length === 1) {
         var metrics = taskStats(task);
         task.hours = Math.round(metrics.hours * 100) / 100;
         task.rate = Math.round(metrics.rate);
       }
       task.subs = task.subs.filter(function (s) { return s.id !== subRow.getAttribute('data-sub-id'); });
-      openTasks[task.id] = true;
-      renderTasks();
+      subRow.remove();
+      if (!task.subs.length && subBox) {
+        var hint = document.createElement('p');
+        hint.className = 'subtask-hint';
+        hint.textContent = 'Разбейте задачу на части — часы и ставка сложатся из подзадач.';
+        subBox.insertBefore(hint, subBox.querySelector('.row-actions'));
+      }
+      refreshTaskRow(task);
+      updateTasksTotals();
       renderForm();
       recalc();
       scheduleSave();
@@ -1518,14 +1791,95 @@
     }
 
     if (action === 'remove') {
-      var taskRow = btn.closest('.task-row');
+      var taskRow = btn.closest('.task-item');
       if (!taskRow) return;
-      state.tasks = state.tasks.filter(function (t) { return t.id !== taskRow.getAttribute('data-id'); });
-      renderTasks();
+      var removedId = taskRow.getAttribute('data-id');
+      state.tasks = state.tasks.filter(function (t) { return t.id !== removedId; });
+      taskRow.remove();
+      delete openTasks[removedId];
+      if (el.tasksEmpty) el.tasksEmpty.hidden = state.tasks.length > 0;
+      updateMoveButtons();
+      updateTasksTotals();
       renderForm();
       recalc();
       scheduleSave();
     }
+  }
+
+  var dragOriginalOrder = [];
+  var dragDropped = false;
+
+  function onTasksDragStart(event) {
+    var handle = event.target.closest ? event.target.closest('.task-drag-handle') : null;
+    if (!handle) return;
+    var item = handle.closest('.task-item');
+    if (!item) return;
+    dragTaskId = item.getAttribute('data-id');
+    dragDropped = false;
+    dragOriginalOrder = Array.prototype.map.call(el.tasksList.querySelectorAll('.task-item'), function (node) { return node.getAttribute('data-id'); });
+    item.classList.add('is-dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      try { event.dataTransfer.setData('text/plain', dragTaskId); } catch (e) { /* браузер может запретить */ }
+    }
+  }
+
+  function onTasksDragOver(event) {
+    if (!dragTaskId) return;
+    var dragging = el.tasksList.querySelector('.task-item[data-id="' + dragTaskId + '"]');
+    var over = event.target.closest ? event.target.closest('.task-item') : null;
+    if (!dragging || !over || over === dragging || !el.tasksList.contains(over)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    var rect = over.getBoundingClientRect();
+    var before = event.clientY < rect.top + rect.height / 2;
+    el.tasksList.insertBefore(dragging, before ? over : over.nextElementSibling);
+  }
+
+  function finishTaskDrag() {
+    var dragging = el.tasksList.querySelector('.task-item.is-dragging');
+    if (dragging) dragging.classList.remove('is-dragging');
+    var byId = {};
+    state.tasks.forEach(function (t) { byId[t.id] = t; });
+    var ordered = [];
+    var nodes = el.tasksList.querySelectorAll('.task-item');
+    for (var i = 0; i < nodes.length; i++) {
+      var t = byId[nodes[i].getAttribute('data-id')];
+      if (t) ordered.push(t);
+    }
+    if (ordered.length === state.tasks.length) state.tasks = ordered;
+    updateMoveButtons();
+    recalc();
+    scheduleSave();
+  }
+
+  function restoreTaskDrag() {
+    var byId = {};
+    var nodes = el.tasksList.querySelectorAll('.task-item');
+    for (var i = 0; i < nodes.length; i++) {
+      byId[nodes[i].getAttribute('data-id')] = nodes[i];
+      nodes[i].classList.remove('is-dragging');
+    }
+    dragOriginalOrder.forEach(function (id) {
+      if (byId[id]) el.tasksList.appendChild(byId[id]);
+    });
+  }
+
+  function onTasksDrop(event) {
+    if (!dragTaskId) return;
+    event.preventDefault();
+    dragDropped = true;
+    finishTaskDrag();
+    dragTaskId = null;
+    dragOriginalOrder = [];
+  }
+
+  function onTasksDragEnd() {
+    if (!dragTaskId) return;
+    dragTaskId = null;
+    if (!dragDropped) restoreTaskDrag();
+    dragDropped = false;
+    dragOriginalOrder = [];
   }
 
   function addTask() {
@@ -1584,15 +1938,19 @@
 
   function addToolItem(tool, silent) {
     if (!tool) return;
-    state.items.unshift({
+    var item = {
       id: uid(),
       kind: 'tool',
       toolId: tool.id,
       name: tool.name,
       qty: 1,
       price: Math.round(tool.tokens * tool.tokenPrice)
-    });
-    renderItems();
+    };
+    state.items.unshift(item);
+    // Вставляем только новую строку: остальные поля и позиция прокрутки остаются на месте.
+    var row = createItemRow(item);
+    el.items.insertBefore(row, el.items.firstChild);
+    if (el.itemsEmpty) el.itemsEmpty.hidden = true;
     recalc();
     scheduleSave();
     if (!silent) toast('Добавлено в смету: ' + tool.name);
@@ -1620,7 +1978,7 @@
 
     var tokens = document.createElement('input');
     tokens.className = 'input tool-tokens';
-    tokens.type = 'number';
+    markCalcInput(tokens);
     tokens.min = '0';
     tokens.step = '1';
     tokens.value = String(tool.tokens);
@@ -1630,7 +1988,7 @@
 
     var tokenPrice = document.createElement('input');
     tokenPrice.className = 'input tool-tokenprice';
-    tokenPrice.type = 'number';
+    markCalcInput(tokenPrice);
     tokenPrice.min = '0';
     tokenPrice.step = '0.5';
     tokenPrice.value = String(tool.tokenPrice);
@@ -1730,7 +2088,7 @@
   }
 
   function renderForm() {
-    var keys = ['service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
+    var keys = ['service', 'clientName', 'orderNote', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
       'tax', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
       'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'offerClient', 'performer', 'contacts'];
     keys.forEach(function (key) {
@@ -1840,6 +2198,7 @@
         renderDowntime();
         recalc();
       }
+      if (event.key === 'pricing-calculator-timer-v1') updateHistoryTimerBadges();
     });
 
     window.addEventListener('pageshow', function () {
@@ -1847,12 +2206,19 @@
         renderDowntime();
         recalc();
       }
+      updateHistoryTimerBadges();
     });
 
     el.clientName.addEventListener('input', function () {
       state.form.clientName = el.clientName.value;
       scheduleSave();
     });
+    if (el.orderNote) {
+      el.orderNote.addEventListener('input', function () {
+        state.form.orderNote = el.orderNote.value;
+        scheduleSave();
+      });
+    }
 
     ['offerDeadline', 'offerClient', 'performer', 'contacts'].forEach(function (key) {
       var node = $(key);
@@ -1996,6 +2362,34 @@
     return record;
   }
 
+  function normalizeRecord(record) {
+    if (!record || typeof record !== 'object') return null;
+    if (record.note == null) record.note = String((record.form && record.form.orderNote) || '');
+    else record.note = String(record.note);
+    record.extraExpenses = Array.isArray(record.extraExpenses)
+      ? record.extraExpenses.map(function (e) {
+        if (!e || typeof e !== 'object') return null;
+        var hasQty = e.qty !== undefined || e.price !== undefined;
+        return {
+          id: e.id || uid(), name: String(e.name || ''),
+          qty: Math.max(0, num(hasQty ? e.qty : 1)), unit: String(e.unit || (hasQty ? 'шт' : '₽')).slice(0, 24),
+          price: Math.max(0, num(hasQty ? e.price : e.amount))
+        };
+      }).filter(Boolean)
+      : [];
+    return normalizePayment(record);
+  }
+
+  function extraExpenseSum(record) {
+    var total = 0;
+    if (record && Array.isArray(record.extraExpenses)) record.extraExpenses.forEach(function (e) { total += expenseSum(e); });
+    return total;
+  }
+
+  // Расходы после оформления сметы не переписывают её цену — только фактический остаток.
+  function netOf(record) { return num(record && record.income) - extraExpenseSum(record); }
+  function netRateOf(record) { return num(record && record.totalHours) > 0 ? netOf(record) / num(record.totalHours) : 0; }
+
   function paidOf(record) {
     if (!record) return 0;
     var price = Math.max(0, num(record.price));
@@ -2048,6 +2442,8 @@
       paymentStatus: 'pending',
       paidAmount: 0,
       paidAt: null,
+      note: String(state.form.orderNote || ''),
+      extraExpenses: [],
       form: Object.assign({}, state.form),
       items: state.items.map(function (it) { return Object.assign({}, it); })
     };
@@ -2061,6 +2457,8 @@
   function loadRecord(record) {
     if (!record) return;
     state.form = Object.assign(defaultForm(), record.form || {});
+    // Комментарий мог быть дополнен в истории уже после сохранения снимка формы.
+    if (typeof record.note === 'string') state.form.orderNote = record.note;
     if (!SERVICES[state.form.service]) state.form.service = 'video';
     state.mode = record.mode === 'project' ? 'project' : 'order';
     state.tasks = Array.isArray(record.tasks) ? record.tasks.map(normalizeTask).filter(Boolean) : [];
@@ -2184,7 +2582,7 @@
       amountWrap.className = 'input-wrap paid-wrap';
       var amount = document.createElement('input');
       amount.className = 'input paid-input';
-      amount.type = 'number';
+      markCalcInput(amount);
       amount.min = '0';
       amount.max = String(Math.round(num(record.price)));
       amount.step = '50';
@@ -2206,14 +2604,138 @@
     return td;
   }
 
+  function historyExtraRow(record, expense) {
+    var row = document.createElement('div');
+    row.className = 'history-extra-row';
+    row.setAttribute('data-expense-id', expense.id);
+    var id = escapeHtml(record.id);
+    var eid = escapeHtml(expense.id);
+    row.innerHTML =
+      '<input class="input hist-extra-name" type="text" maxlength="120" placeholder="Что купили или оплатили" aria-label="Название расхода после сметы">' +
+      '<input class="input hist-extra-qty" type="text" data-calc="1" inputmode="decimal" autocomplete="off" aria-label="Количество">' +
+      '<input class="input hist-extra-unit" type="text" maxlength="24" aria-label="Единица измерения" placeholder="шт">' +
+      '<div class="input-wrap hist-extra-price-wrap"><input class="input hist-extra-price" type="text" data-calc="1" inputmode="decimal" autocomplete="off" aria-label="Цена за единицу"><span class="unit">₽</span></div>' +
+      '<span class="history-extra-sum" aria-label="Сумма расхода">0 ₽</span>' +
+      '<button class="icon-btn history-extra-del" type="button" data-action="remove-history-expense" data-id="' + id + '" data-expense-id="' + eid + '" aria-label="Удалить расход после сметы" title="Удалить расход">×</button>';
+    var name = row.querySelector('.hist-extra-name');
+    var qty = row.querySelector('.hist-extra-qty');
+    var unit = row.querySelector('.hist-extra-unit');
+    var price = row.querySelector('.hist-extra-price');
+    name.value = expense.name || '';
+    qty.value = String(expense.qty);
+    unit.value = expense.unit || 'шт';
+    price.value = String(expense.price);
+    [name, qty, unit, price].forEach(function (input) {
+      input.setAttribute('data-action', 'history-extra');
+      input.setAttribute('data-id', id);
+      input.setAttribute('data-field', input === name ? 'name' : (input === qty ? 'qty' : (input === unit ? 'unit' : 'price')));
+    });
+    row.querySelector('.history-extra-sum').textContent = fmtMoney(expenseSum(expense));
+    return row;
+  }
+
+  function buildHistoryDetail(record) {
+    var wrap = document.createElement('div');
+    wrap.className = 'history-detail';
+    wrap.id = 'history-detail-' + record.id;
+    var eid = escapeHtml(record.id);
+    var composition = [];
+    if (Array.isArray(record.tasks) && record.tasks.length) {
+      record.tasks.forEach(function (task) {
+        var st = taskStats(task);
+        composition.push('<li><span>' + escapeHtml(task.name || 'задача') + (task.id ? '<span class="history-task-time" data-timer-task="' + escapeHtml(task.id) + '" data-timer-record="' + eid + '" hidden></span>' : '') + '</span><b>' + fmtHours(st.hours) + ' × ' + fmtMoney(st.rate) + ' = ' + fmtMoney(st.work) + '</b></li>');
+        (task.subs || []).forEach(function (sub) {
+          composition.push('<li class="history-line-sub"><span>— ' + escapeHtml(sub.name || 'подзадача') + '</span><b>' + fmtHours(sub.hours) + ' × ' + fmtMoney(sub.rate) + '</b></li>');
+        });
+        (task.expenses || []).forEach(function (exp) {
+          if (!String(exp.name || '').trim() && expenseSum(exp) <= 0) return;
+          composition.push('<li class="history-line-sub"><span>— ' + escapeHtml(exp.name || 'расход задачи') + (expenseSum(exp) > 0 ? ' · ' + fmtNum(exp.qty) + ' ' + escapeHtml(exp.unit || 'шт') : '') + '</span><b>' + fmtMoney(expenseSum(exp)) + '</b></li>');
+        });
+      });
+    } else {
+      composition.push('<li><span>' + escapeHtml(record.serviceLabel || 'заказ') + '</span><b>' + fmtHours(record.totalHours) + '</b></li>');
+    }
+    (record.items || []).forEach(function (it) {
+      if (!String(it.name || '').trim() && itemSum(it) <= 0) return;
+      composition.push('<li class="history-line-item"><span>' + escapeHtml(it.name || (it.kind === 'tool' ? 'генерация' : 'материал')) + ' · ' + fmtNum(it.qty) + ' × ' + fmtMoney(it.price) + '</span><b>' + fmtMoney(itemSum(it)) + '</b></li>');
+    });
+    wrap.innerHTML =
+      '<div class="history-detail-main">' +
+        '<label class="history-detail-label" for="history-note-' + eid + '">Комментарий к заказу <span>виден только вам</span></label>' +
+        '<textarea class="textarea history-note" id="history-note-' + eid + '" rows="3" maxlength="4000" data-action="history-note" data-id="' + eid + '" placeholder="Что важно помнить по этому заказу: договорённости с клиентом, правки, пожелания…"></textarea>' +
+        '<details class="details history-estimate"><summary>Состав сметы на момент оформления</summary>' +
+          '<ul class="history-lines">' + composition.join('') + '</ul>' +
+        '</details>' +
+      '</div>' +
+      '<div class="history-detail-costs">' +
+        '<div class="history-detail-head"><h4>Расходы после сметы</h4><button class="btn btn-ghost btn-small" type="button" data-action="add-history-expense" data-id="' + eid + '">+ Добавить расход</button></div>' +
+        '<p class="history-detail-help">Только для вас. Цена в смете не меняется, а эти траты уменьшают фактический доход.</p>' +
+        '<div class="history-extra-list"></div>' +
+        '<p class="history-extra-empty">Пока пусто. Добавьте трату, если после сметы докупали материалы, оплачивали токены или дорогу.</p>' +
+        '<dl class="history-facts">' +
+          '<div><dt>Цена в смете</dt><dd>' + fmtMoney(record.price) + '</dd></div>' +
+          '<div><dt>Доход по смете</dt><dd>' + fmtMoney(record.income) + '</dd></div>' +
+          '<div><dt>Расходы после сметы</dt><dd data-history-extra-total>−' + fmtMoney(extraExpenseSum(record)) + '</dd></div>' +
+          '<div class="history-fact-net"><dt>На руки фактически</dt><dd data-history-net>' + fmtMoney(netOf(record)) + '</dd></div>' +
+        '</dl>' +
+      '</div>';
+    wrap.querySelector('.history-note').value = record.note || '';
+    wrap.querySelector('.history-extra-empty').hidden = (record.extraExpenses || []).length > 0;
+    var list = wrap.querySelector('.history-extra-list');
+    (record.extraExpenses || []).forEach(function (expense) { list.appendChild(historyExtraRow(record, expense)); });
+    return wrap;
+  }
+
+  function createHistoryDetailRow(record) {
+    var tr = document.createElement('tr');
+    tr.className = 'history-detail-row';
+    tr.setAttribute('data-id', record.id);
+    tr.hidden = !openHistory[record.id];
+    var td = document.createElement('td');
+    td.colSpan = 9;
+    td.appendChild(buildHistoryDetail(record));
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function refreshHistoryNumbers(record) {
+    var main = el.historyBody.querySelector('.history-row[data-id="' + record.id + '"]');
+    if (!main) return;
+    var incomeCell = main.querySelector('[data-cell="income"]');
+    var effCell = main.querySelector('[data-cell="eff"]');
+    var extra = extraExpenseSum(record);
+    var net = netOf(record);
+    if (incomeCell) {
+      incomeCell.textContent = fmtMoney(net);
+      incomeCell.title = extra > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extra) : '';
+    }
+    if (effCell) {
+      effCell.textContent = fmtMoney(netRateOf(record));
+      effCell.title = extra > 0 ? 'Фактически: ' + fmtMoney(net) + ' ÷ ' + fmtHours(record.totalHours) : '';
+    }
+    var detail = el.historyBody.querySelector('.history-detail-row[data-id="' + record.id + '"]');
+    if (!detail) return;
+    var total = detail.querySelector('[data-history-extra-total]');
+    if (total) total.textContent = '−' + fmtMoney(extra);
+    var netEl = detail.querySelector('[data-history-net]');
+    if (netEl) netEl.textContent = fmtMoney(net);
+    var empty = detail.querySelector('.history-extra-empty');
+    if (empty) empty.hidden = record.extraExpenses.length > 0;
+  }
+
   function renderHistory() {
     var body = el.historyBody;
     while (body.firstChild) body.removeChild(body.firstChild);
     el.historyEmpty.hidden = state.history.length > 0;
+    var live = {};
+    state.history.forEach(function (r) { live[r.id] = true; });
+    Object.keys(openHistory).forEach(function (id) { if (!live[id]) delete openHistory[id]; });
 
     state.history.forEach(function (record) {
-      normalizePayment(record);
+      normalizeRecord(record);
       var tr = document.createElement('tr');
+      tr.className = 'history-row';
+      tr.setAttribute('data-id', record.id);
       var date = new Date(record.createdAt || Date.now());
 
       var tdDate = document.createElement('td');
@@ -2221,14 +2743,36 @@
       tdDate.title = date.toLocaleString('ru-RU');
 
       var tdName = document.createElement('td');
+      var nameWrap = document.createElement('div');
+      nameWrap.className = 'history-name-wrap';
       var open = document.createElement('button');
       open.type = 'button';
-      open.className = 'link-btn';
+      open.className = 'link-btn history-name-btn';
       open.textContent = record.client || record.serviceLabel || 'Без названия';
       open.title = 'Загрузить расчёт в форму';
       open.setAttribute('data-action', 'load');
       open.setAttribute('data-id', record.id);
-      tdName.appendChild(open);
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'link-btn history-more';
+      more.textContent = openHistory[record.id] ? 'Скрыть' : 'Детали';
+      more.title = 'Комментарий, состав сметы и расходы после неё';
+      more.setAttribute('aria-expanded', openHistory[record.id] ? 'true' : 'false');
+      more.setAttribute('aria-controls', 'history-detail-' + record.id);
+      more.setAttribute('data-action', 'toggle-history-detail');
+      more.setAttribute('data-id', record.id);
+      nameWrap.appendChild(open);
+      var meta = document.createElement('div');
+      meta.className = 'history-name-meta';
+      meta.appendChild(more);
+      var timeBadge = document.createElement('span');
+      timeBadge.className = 'history-time-badge';
+      timeBadge.setAttribute('data-timer-record', record.id);
+      timeBadge.title = 'Сохранённое время по таймеру';
+      timeBadge.hidden = true;
+      meta.appendChild(timeBadge);
+      nameWrap.appendChild(meta);
+      tdName.appendChild(nameWrap);
 
       var tdDel = document.createElement('td');
       var del = document.createElement('button');
@@ -2247,11 +2791,19 @@
       tr.appendChild(historyCell(fmtNum(record.totalHours)));
       tr.appendChild(historyCell(fmtMoney(record.price)));
       tr.appendChild(createPayCell(record));
-      tr.appendChild(historyCell(fmtMoney(record.income)));
-      tr.appendChild(historyCell(fmtMoney(record.eff)));
+      var tdIncome = historyCell(fmtMoney(netOf(record)));
+      tdIncome.setAttribute('data-cell', 'income');
+      tdIncome.title = extraExpenseSum(record) > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extraExpenseSum(record)) : '';
+      var tdEff = historyCell(fmtMoney(netRateOf(record)));
+      tdEff.setAttribute('data-cell', 'eff');
+      tdEff.title = extraExpenseSum(record) > 0 ? 'Фактически: ' + fmtMoney(netOf(record)) + ' ÷ ' + fmtHours(record.totalHours) : '';
+      tr.appendChild(tdIncome);
+      tr.appendChild(tdEff);
       tr.appendChild(tdDel);
       body.appendChild(tr);
+      body.appendChild(createHistoryDetailRow(record));
     });
+    updateHistoryTimerBadges();
     updateMonthSummary();
   }
 
@@ -2264,6 +2816,46 @@
     if (!record) return;
 
     var action = target.getAttribute('data-action');
+    if (action === 'toggle-history-detail') {
+      var wasOpen = !!openHistory[record.id];
+      if (wasOpen) delete openHistory[record.id]; else openHistory[record.id] = true;
+      var detailRow = el.historyBody.querySelector('.history-detail-row[data-id="' + record.id + '"]');
+      if (detailRow) detailRow.hidden = wasOpen;
+      var toggle = el.historyBody.querySelector('.history-more[data-id="' + record.id + '"]');
+      if (toggle) {
+        toggle.textContent = wasOpen ? 'Детали' : 'Скрыть';
+        toggle.setAttribute('aria-expanded', wasOpen ? 'false' : 'true');
+      }
+      return;
+    }
+    if (action === 'add-history-expense') {
+      var detailRowAdd = target.closest('.history-detail-row');
+      if (!detailRowAdd) return;
+      var expense = { id: uid(), name: '', qty: 1, unit: 'шт', price: 0 };
+      record.extraExpenses.push(expense);
+      var extraList = detailRowAdd.querySelector('.history-extra-list');
+      if (extraList) extraList.appendChild(historyExtraRow(record, expense));
+      refreshHistoryNumbers(record);
+      scheduleSave();
+      var newExpenseInput = detailRowAdd.querySelector('.history-extra-row[data-expense-id="' + expense.id + '"] .hist-extra-name');
+      if (newExpenseInput) newExpenseInput.focus({ preventScroll: true });
+      return;
+    }
+    if (action === 'remove-history-expense') {
+      var expenseRow = target.closest('.history-extra-row');
+      if (!expenseRow) return;
+      var removedExpenseId = expenseRow.getAttribute('data-expense-id');
+      record.extraExpenses = record.extraExpenses.filter(function (e) { return e.id !== removedExpenseId; });
+      var detailRowRemove = expenseRow.closest('.history-detail-row');
+      expenseRow.remove();
+      refreshHistoryNumbers(record);
+      scheduleSave();
+      if (!record.extraExpenses.length && detailRowRemove) {
+        var addBack = detailRowRemove.querySelector('[data-action="add-history-expense"]');
+        if (addBack) addBack.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (action === 'load') {
       loadRecord(record);
       return;
@@ -2282,6 +2874,50 @@
     select.className = 'status-select is-' + status;
   }
 
+  function onHistoryInput(event) {
+    var target = event.target;
+    if (!target || !target.getAttribute) return;
+    var id = target.getAttribute('data-id');
+    var record = findHistoryRecord(id);
+    if (!record) return;
+    // Платёж тоже числовое поле: формула фиксируется на Enter/blur и приходит сюда событием input.
+    if (target.classList.contains('paid-input')) {
+      var paidPrice = Math.max(0, num(record.price));
+      var paidAmount = clamp(num(target.value), 0, paidPrice);
+      record.paidAmount = paidAmount;
+      record.paymentStatus = paidAmount <= 0 ? 'pending' : (paidAmount >= paidPrice ? 'paid' : 'partial');
+      record.paidAt = paidAmount > 0 ? (record.paidAt || Date.now()) : null;
+      var paidRow = target.closest ? target.closest('tr') : null;
+      if (paidRow) syncStatusSelect(paidRow.querySelector('.status-select'), record.paymentStatus);
+      updateMonthSummary();
+      scheduleSave();
+      return;
+    }
+    if (target.getAttribute('data-action') === 'history-note') {
+      record.note = target.value;
+      if (record.form && typeof record.form === 'object') record.form.orderNote = target.value;
+      scheduleSave();
+      return;
+    }
+    if (target.getAttribute('data-action') !== 'history-extra') return;
+    var expenseRow = target.closest('.history-extra-row');
+    var detail = target.closest('.history-detail-row');
+    if (!expenseRow || !detail) return;
+    var expenseId = expenseRow.getAttribute('data-expense-id');
+    var expense = null;
+    for (var i = 0; i < record.extraExpenses.length; i++) if (record.extraExpenses[i].id === expenseId) expense = record.extraExpenses[i];
+    if (!expense) return;
+    var field = target.getAttribute('data-field');
+    if (field === 'name') expense.name = target.value;
+    else if (field === 'unit') expense.unit = target.value;
+    else if (field === 'qty') expense.qty = Math.max(0, num(target.value));
+    else if (field === 'price') expense.price = Math.max(0, num(target.value));
+    var sumEl = expenseRow.querySelector('.history-extra-sum');
+    if (sumEl) sumEl.textContent = fmtMoney(expenseSum(expense));
+    refreshHistoryNumbers(record);
+    scheduleSave();
+  }
+
   function onHistoryChange(event) {
     var target = event.target;
     if (!target || !target.getAttribute) return;
@@ -2294,21 +2930,6 @@
       setPaymentStatus(record, target.value);
       renderHistory();
       persist();
-      return;
-    }
-
-    if (target.classList.contains('paid-input')) {
-      var price = Math.max(0, num(record.price));
-      var amount = clamp(num(target.value), 0, price);
-      record.paidAmount = amount;
-      record.paymentStatus = amount <= 0 ? 'pending' : (amount >= price ? 'paid' : 'partial');
-      record.paidAt = amount > 0 ? (record.paidAt || Date.now()) : null;
-      if (event.type === 'change') target.value = String(Math.round(amount));
-      var row = target.closest ? target.closest('tr') : null;
-      if (row) syncStatusSelect(row.querySelector('.status-select'), record.paymentStatus);
-      updateMonthSummary();
-      persist();
-      if (event.type === 'change') renderHistory();
     }
   }
 
@@ -2337,7 +2958,7 @@
       toast('История пока пуста');
       return;
     }
-    var lines = ['Дата;Время;Заказ;Услуга;Часы;Цена;Оплата;Получено;На руки;₽/ч;Налог %;Наценка %;Минимум ₽;Подписки;Задачи'];
+    var lines = ['Дата;Время;Заказ;Услуга;Часы;Цена;Оплата;Получено;На руки;₽/ч;Расходы после сметы;Комментарий;Налог %;Наценка %;Минимум ₽;Подписки;Задачи'];
     state.history.forEach(function (record) {
       normalizePayment(record);
       var date = new Date(record.createdAt || Date.now());
@@ -2350,8 +2971,14 @@
         csvCell(Math.round(record.price || 0)),
         csvCell(PAY_LABELS[record.paymentStatus] || 'Ждём оплату'),
         csvCell(Math.round(paidOf(record))),
-        csvCell(Math.round(record.income || 0)),
-        csvCell(Math.round(record.eff || 0)),
+        csvCell(Math.round(netOf(record))),
+        csvCell(Math.round(netRateOf(record))),
+        csvCell(Array.isArray(record.extraExpenses) && record.extraExpenses.length
+          ? fmtMoney(extraExpenseSum(record)) + ': ' + record.extraExpenses.map(function (e) {
+            return (e.name || 'расход') + ' ' + fmtNum(num(e.qty)) + ' ' + (e.unit || 'шт') + ' × ' + fmtMoney(num(e.price));
+          }).join(' | ')
+          : ''),
+        csvCell(record.note || ''),
         csvCell(num(record.form && record.form.tax)),
         csvCell(num(record.form && record.form.markup)),
         csvCell(num(record.form && record.form.minPrice)),
@@ -2367,7 +2994,14 @@
                 return (s.name || 'часть') + ' ' + fmtNum(s.hours) + ' ч × ' + fmtMoney(s.rate);
               }).join('; ') + ']';
             }
-            if (st.expenses > 0) text += ' + расходы ' + fmtMoney(st.expenses);
+            if (st.expenses > 0) {
+              text += ' + расходы ' + fmtMoney(st.expenses);
+              if (Array.isArray(t.expenses) && t.expenses.length) {
+                text += ' [' + t.expenses.map(function (e) {
+                  return (e.name || 'расход') + ' ' + fmtNum(num(e.qty)) + ' ' + (e.unit || 'шт') + ' × ' + fmtMoney(num(e.price));
+                }).join('; ') + ']';
+              }
+            }
             return text;
           }).join(' | ')
           : '')
@@ -2377,15 +3011,115 @@
     toast('CSV скачан');
   }
 
+  var TIMER_STORAGE_KEY = 'pricing-calculator-timer-v1';
+
+  function readTimerStore() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem(TIMER_STORAGE_KEY) || 'null');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) { return {}; }
+  }
+
+  function fmtElapsed(ms) {
+    var sec = Math.max(0, Math.floor(Number(ms) / 1000));
+    if (sec < 60) return sec + ' с';
+    var totalMin = Math.floor(sec / 60);
+    var hours = Math.floor(totalMin / 60);
+    var min = totalMin % 60;
+    if (hours > 0) return hours + ' ч' + (min ? ' ' + min + ' мин' : '');
+    var rest = sec % 60;
+    return min + ' мин' + (rest ? ' ' + rest + ' с' : '');
+  }
+
+  function timerStats(store) {
+    var byRecord = {};
+    var byTask = {};
+    var sessions = store && Array.isArray(store.sessions) ? store.sessions : [];
+    sessions.forEach(function (session) {
+      if (!session || typeof session !== 'object') return;
+      var ms = Number(session.durationMs);
+      var recordId = String(session.recordId || '');
+      if (!recordId || !Number.isFinite(ms) || ms <= 0) return;
+      byRecord[recordId] = (byRecord[recordId] || 0) + ms;
+      var taskId = session.taskId ? String(session.taskId) : '';
+      var key = recordId + '::' + taskId;
+      byTask[key] = (byTask[key] || 0) + ms;
+    });
+    return { byRecord: byRecord, byTask: byTask };
+  }
+
+  function updateHistoryTimerBadges() {
+    if (!el.historyBody) return;
+    var stats = timerStats(readTimerStore());
+    var nodes = el.historyBody.querySelectorAll('[data-timer-record]');
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var recordId = node.getAttribute('data-timer-record');
+      var taskId = node.getAttribute('data-timer-task');
+      var ms = taskId !== null ? (stats.byTask[recordId + '::' + taskId] || 0) : (stats.byRecord[recordId] || 0);
+      node.hidden = ms <= 0;
+      node.textContent = ms > 0 ? (taskId !== null ? '⏱ ' : 'Время: ') + fmtElapsed(ms) : '';
+    }
+  }
+
   function exportJson() {
+    var timer = readTimerStore();
     var payload = {
       app: 'pricing-calculator',
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
-      history: state.history
+      history: state.history,
+      timerSessions: Array.isArray(timer.sessions) ? timer.sessions : []
     };
     download('история-расчётов.json', JSON.stringify(payload, null, 2), 'application/json', false);
     toast('JSON скачан');
+  }
+
+  function mergeImportedTimerSessions(list) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    var raw = readTimerStore();
+    var store = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    var existing = Array.isArray(store.sessions) ? store.sessions : [];
+    var merged = {};
+    existing.forEach(function (session) {
+      if (!session || typeof session !== 'object') return;
+      if (!session.id) session.id = uid();
+      merged[String(session.id)] = session;
+    });
+    var added = 0;
+    list.forEach(function (session) {
+      if (!session || typeof session !== 'object') return;
+      var duration = Number(session.durationMs);
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      var sessionId = String(session.id || '') || uid();
+      if (merged[sessionId]) return;
+      var startedAt = Number(session.startedAt);
+      if (!Number.isFinite(startedAt)) startedAt = Date.now() - duration;
+      var endedAt = Number(session.endedAt);
+      if (!Number.isFinite(endedAt)) endedAt = startedAt + duration;
+      merged[sessionId] = {
+        id: sessionId,
+        recordId: String(session.recordId || ''),
+        taskId: session.taskId ? String(session.taskId) : '',
+        startedAt: startedAt,
+        endedAt: endedAt,
+        durationMs: duration,
+        recordLabel: String(session.recordLabel || ''),
+        taskLabel: String(session.taskLabel || '')
+      };
+      added++;
+    });
+    if (!added) return 0;
+    store.version = 1;
+    store.sessions = Object.keys(merged).map(function (key) { return merged[key]; });
+    if (!store.selection || typeof store.selection !== 'object') store.selection = { recordId: '', taskId: '' };
+    try {
+      localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(store));
+    } catch (e) {
+      console.warn('Не удалось сохранить замеры таймера', e);
+      return 0;
+    }
+    return added;
   }
 
   function importJsonFile(file) {
@@ -2395,14 +3129,22 @@
       try {
         var data = JSON.parse(String(reader.result || ''));
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.history) ? data.history : []);
-        if (!list.length) {
+        var timerAdded = mergeImportedTimerSessions(data && !Array.isArray(data) ? data.timerSessions : null);
+        if (!list.length && !timerAdded) {
           toast('В файле нет записей');
           return;
         }
-        state.history = mergeHistory(list);
-        renderHistory();
-        persist();
-        toast('Импортировано записей: ' + list.length);
+        if (list.length) {
+          state.history = mergeHistory(list);
+          renderHistory();
+          persist();
+        } else {
+          updateHistoryTimerBadges();
+        }
+        var parts = [];
+        if (list.length) parts.push('записей: ' + list.length);
+        if (timerAdded) parts.push('замеров таймера: ' + timerAdded);
+        toast('Импортировано ' + parts.join(', '));
       } catch (e) {
         toast('Не удалось прочитать JSON');
       }
@@ -2606,7 +3348,7 @@
       }
       if (Array.isArray(data.tools) && data.tools.length) state.tools = data.tools.map(normalizeTool);
       if (Array.isArray(data.items)) state.items = data.items.map(normalizeItem).filter(Boolean);
-      if (Array.isArray(data.history)) state.history = data.history.filter(Boolean).map(normalizePayment).slice(0, MAX_HISTORY);
+      if (Array.isArray(data.history)) state.history = data.history.filter(Boolean).map(normalizeRecord).filter(Boolean).slice(0, MAX_HISTORY);
     } catch (e) {
       console.warn('Не удалось прочитать черновик', e);
     }
@@ -2617,7 +3359,7 @@
     all.forEach(function (record) {
       if (!record || typeof record !== 'object') return;
       if (!record.id) record.id = uid();
-      map[record.id] = normalizePayment(record);
+      map[record.id] = normalizeRecord(record);
     });
     return Object.keys(map).map(function (key) { return map[key]; }).sort(function (a, b) {
       return (b.createdAt || 0) - (a.createdAt || 0);
@@ -2897,7 +3639,7 @@
 
     el.historyBody.addEventListener('click', onHistoryClick);
     el.historyBody.addEventListener('change', onHistoryChange);
-    el.historyBody.addEventListener('input', onHistoryChange);
+    el.historyBody.addEventListener('input', onHistoryInput);
     if (el.summaryMonth) {
       el.summaryMonth.addEventListener('change', function () {
         summaryMonth = el.summaryMonth.value;
@@ -2934,15 +3676,56 @@
     if (el.tasksList) {
       el.tasksList.addEventListener('input', onTasksInput);
       el.tasksList.addEventListener('click', onTasksClick);
+      el.tasksList.addEventListener('dragstart', onTasksDragStart);
+      el.tasksList.addEventListener('dragover', onTasksDragOver);
+      el.tasksList.addEventListener('drop', onTasksDrop);
+      el.tasksList.addEventListener('dragend', onTasksDragEnd);
     }
 
+    document.addEventListener('focusin', function (event) {
+      var input = event.target;
+      if (input && input.matches && input.matches('[data-calc]')) {
+        input._calcLast = num(input.value);
+        input.classList.remove('calc-invalid');
+        input.removeAttribute('aria-invalid');
+      }
+    });
+    document.addEventListener('input', function (event) {
+      var input = event.target;
+      if (input && input.matches && input.matches('[data-calc]')) {
+        // Запоминаем только разобранное начало числа: «abc» не должно затирать последнее значение на 0.
+        if (/^[+-]?(?:\d|[.,]\d)/.test(String(input.value).trim())) input._calcLast = num(input.value);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      var input = event.target;
+      if (!input || !input.matches || !input.matches('[data-calc]')) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitCalcInput(input, true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        var previous = typeof input._calcLast === 'number' ? input._calcLast : num(input.value);
+        calcInputOk(input, previous);
+        input.classList.remove('calc-invalid');
+        input.removeAttribute('aria-invalid');
+      }
+    });
+    document.addEventListener('focusout', function (event) {
+      var input = event.target;
+      if (input && input.matches && input.matches('[data-calc]')) commitCalcInput(input, false);
+    });
+
     el.addMoneyBtn.addEventListener('click', function () {
-      state.items.unshift({ id: uid(), kind: 'money', toolId: '', name: '', qty: 1, price: 0 });
-      renderItems();
+      var item = { id: uid(), kind: 'money', toolId: '', name: '', qty: 1, price: 0 };
+      state.items.unshift(item);
+      var row = createItemRow(item);
+      el.items.insertBefore(row, el.items.firstChild);
+      if (el.itemsEmpty) el.itemsEmpty.hidden = true;
       recalc();
       scheduleSave();
-      var inputs = el.items.querySelectorAll('.item-name');
-      if (inputs.length) inputs[0].focus();
+      var input = row.querySelector('.item-name');
+      if (input) input.focus({ preventScroll: true });
     });
 
     el.addToolBtn.addEventListener('click', function () {
@@ -2998,7 +3781,7 @@
   }
 
   function collectEls() {
-    var ids = ['saveStatus', 'resetBtn', 'service', 'clientName', 'hours', 'rate', 'travelHours', 'travelCost',
+    var ids = ['saveStatus', 'resetBtn', 'service', 'clientName', 'orderNote', 'hours', 'rate', 'travelHours', 'travelCost',
       'urgency', 'revisions', 'items', 'itemsEmpty', 'addToolBtn', 'addMoneyBtn', 'catalog', 'toolsList',
       'addToolDefBtn', 'tax', 'nonWorkingWeeks', 'downtimeLabel', 'downtimeUnit', 'downtimeReadout', 'downtimeHint', 'downtimeCalendar', 'downtimeWeeksBtn', 'downtimeDaysBtn', 'calendarLink', 'subsMonthly', 'equipment', 'ordersPerMonth', 'goalMonthly',
       'markup', 'minPrice', 'internDetails', 'internIncome', 'internHours', 'floorHint', 'priceValue',
