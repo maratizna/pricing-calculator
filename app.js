@@ -2765,6 +2765,13 @@
       var meta = document.createElement('div');
       meta.className = 'history-name-meta';
       meta.appendChild(more);
+      var reportLink = document.createElement('a');
+      reportLink.className = 'link-btn history-report-link';
+      reportLink.href = 'report.html?record=' + encodeURIComponent(record.id);
+      reportLink.textContent = 'Отчёт по факту';
+      reportLink.title = 'Фактическое время, траты и доли команды';
+      reportLink.setAttribute('aria-label', 'Открыть отчёт по факту: ' + (record.client || record.serviceLabel || 'заказ'));
+      meta.appendChild(reportLink);
       var timeBadge = document.createElement('span');
       timeBadge.className = 'history-time-badge';
       timeBadge.setAttribute('data-timer-record', record.id);
@@ -2863,6 +2870,7 @@
     if (action !== 'remove') return;
 
     state.history = state.history.filter(function (r) { return r.id !== id; });
+    removeReportsForIds([id]);
     renderHistory();
     persist();
     toast('Запись удалена');
@@ -3062,16 +3070,82 @@
     }
   }
 
-  function exportJson() {
+  var REPORTS_STORAGE_KEY = 'pricing-calculator-reports-v1';
+
+  // Отчёт по факту хранится отдельно от снимка сметы и привязан к id заказа.
+  function readReportsStore() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(REPORTS_STORAGE_KEY) || 'null');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.reports && typeof raw.reports === 'object' && !Array.isArray(raw.reports)) return raw.reports;
+    } catch (e) {}
+    return {};
+  }
+  function reportsForHistory() {
+    var stored = readReportsStore();
+    var out = {};
+    state.history.forEach(function (record) {
+      var report = stored[record.id];
+      if (report && typeof report === 'object' && !Array.isArray(report)) out[record.id] = report;
+    });
+    return out;
+  }
+  function writeReportsStore(reports) {
+    try {
+      localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify({ version: 1, reports: reports || {} }));
+      return true;
+    } catch (e) {
+      console.warn('Не удалось сохранить отчёты', e);
+      return false;
+    }
+  }
+  function removeReportsForIds(ids) {
+    if (!Array.isArray(ids) || !ids.length) return 0;
+    var reports = readReportsStore();
+    var removed = 0;
+    ids.forEach(function (id) {
+      var key = String(id);
+      if (Object.prototype.hasOwnProperty.call(reports, key)) { delete reports[key]; removed++; }
+    });
+    if (removed) writeReportsStore(reports);
+    return removed;
+  }
+  function mergeImportedReports(incoming) {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return 0;
+    var live = {};
+    state.history.forEach(function (record) { live[record.id] = true; });
+    var reports = readReportsStore();
+    var changed = 0;
+    Object.keys(incoming).forEach(function (id) {
+      if (!live[id]) return;
+      var report = incoming[id];
+      if (!report || typeof report !== 'object' || Array.isArray(report)) return;
+      var existing = reports[id];
+      if (existing && typeof existing === 'object') {
+        // Более старый бэкап не должен затирать свежий отчёт в этом браузере.
+        if ((Number(report.updatedAt) || 0) <= (Number(existing.updatedAt) || 0)) return;
+      }
+      try {
+        var copy = JSON.parse(JSON.stringify(report));
+        copy.recordId = id;
+        reports[id] = copy;
+        changed++;
+      } catch (e) {}
+    });
+    if (changed) writeReportsStore(reports);
+    return changed;
+  }
+  function buildBackupPayload(timeField) {
     var timer = readTimerStore();
-    var payload = {
-      app: 'pricing-calculator',
-      version: 5,
-      exportedAt: new Date().toISOString(),
-      history: state.history,
-      timerSessions: Array.isArray(timer.sessions) ? timer.sessions : []
-    };
-    download('история-расчётов.json', JSON.stringify(payload, null, 2), 'application/json', false);
+    var payload = { app: 'pricing-calculator', version: 6 };
+    payload[timeField || 'exportedAt'] = new Date().toISOString();
+    payload.history = state.history;
+    payload.timerSessions = Array.isArray(timer.sessions) ? timer.sessions : [];
+    payload.reports = reportsForHistory();
+    return payload;
+  }
+
+  function exportJson() {
+    download('история-расчётов.json', JSON.stringify(buildBackupPayload('exportedAt'), null, 2), 'application/json', false);
     toast('JSON скачан');
   }
 
@@ -3130,20 +3204,25 @@
         var data = JSON.parse(String(reader.result || ''));
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.history) ? data.history : []);
         var timerAdded = mergeImportedTimerSessions(data && !Array.isArray(data) ? data.timerSessions : null);
-        if (!list.length && !timerAdded) {
-          toast('В файле нет записей');
-          return;
-        }
+        var incomingReports = data && !Array.isArray(data) ? data.reports : null;
+        var reportsAdded = 0;
         if (list.length) {
           state.history = mergeHistory(list);
+          reportsAdded = mergeImportedReports(incomingReports);
           renderHistory();
           persist();
         } else {
-          updateHistoryTimerBadges();
+          reportsAdded = mergeImportedReports(incomingReports);
+          if (timerAdded) updateHistoryTimerBadges();
+        }
+        if (!list.length && !timerAdded && !reportsAdded) {
+          toast('В файле нет записей');
+          return;
         }
         var parts = [];
         if (list.length) parts.push('записей: ' + list.length);
         if (timerAdded) parts.push('замеров таймера: ' + timerAdded);
+        if (reportsAdded) parts.push('отчётов по факту: ' + reportsAdded);
         toast('Импортировано ' + parts.join(', '));
       } catch (e) {
         toast('Не удалось прочитать JSON');
@@ -3440,12 +3519,7 @@
     }).then(function (stateName) {
       if (stateName !== 'ok') return null;
       fileState.needsPermission = false;
-      var payload = JSON.stringify({
-        app: 'pricing-calculator',
-        version: 3,
-        updatedAt: new Date().toISOString(),
-        history: state.history
-      }, null, 2);
+      var payload = JSON.stringify(buildBackupPayload('updatedAt'), null, 2);
       return handle.createWritable().then(function (writer) {
         return writer.write(payload).then(function () { return writer.close(); });
       });
@@ -3481,6 +3555,8 @@
           var data = JSON.parse(text);
           if (data && Array.isArray(data.history) && data.history.length) {
             state.history = mergeHistory(data.history);
+            mergeImportedTimerSessions(data.timerSessions);
+            mergeImportedReports(data.reports);
             renderHistory();
             persist();
           }
@@ -3507,6 +3583,8 @@
         var data = JSON.parse(text);
         if (data && Array.isArray(data.history) && data.history.length) {
           state.history = mergeHistory(data.history);
+          mergeImportedTimerSessions(data.timerSessions);
+          mergeImportedReports(data.reports);
           renderHistory();
         }
       }).catch(function () { return; }).then(function () {
@@ -3631,6 +3709,7 @@
     el.clearHistoryBtn.addEventListener('click', function () {
       if (!state.history.length) { toast('История уже пуста'); return; }
       if (!window.confirm('Очистить всю историю? Это необратимо.')) return;
+      removeReportsForIds(state.history.map(function (record) { return record.id; }));
       state.history = [];
       renderHistory();
       persist();
