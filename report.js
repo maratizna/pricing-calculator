@@ -1,8 +1,10 @@
 (function () {
   'use strict';
   var Core = window.PricingReportCore;
+  var People = window.PricingPeopleCore;
   var HISTORY_KEY = 'pricing-calculator-v3';
   var REPORTS_KEY = 'pricing-calculator-reports-v1';
+  var PEOPLE_KEY = People ? People.STORAGE_KEY : 'pricing-calculator-people-v1';
   var SAVE_DELAY = 280;
   var els = {};
   var history = [];
@@ -12,6 +14,12 @@
   var currentReport = null;
   var saveTimer = null;
   var toastTimer = null;
+  var peopleStore = People ? People.empty() : { version: 1, people: [] };
+  var activeNameInput = null;
+  var peopleMenuItems = [];
+  var peopleMenuIndex = -1;
+  var peopleMenuHasCreate = false;
+  var peopleDbMessageTimer = null;
   var emptyTeamText = 'Пока никого не добавили. Нажмите «+ Человек» в карточке проекта, задачи или подзадачи ниже — и укажите, какой процент работы выполнил коллега.';
 
   function byId(id) { return document.getElementById(id); }
@@ -36,6 +44,10 @@
   function fmtDate(ts) {
     var d = new Date(Number(ts)); if (!isFinite(d.getTime())) return 'дата не указана';
     return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  function fmtDay(ts) {
+    var d = new Date(Number(ts)); if (!isFinite(d.getTime())) return '';
+    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   }
   function plural(n, one, few, many) {
     var a = Math.abs(n) % 100, b = a % 10;
@@ -84,6 +96,192 @@
     els.reportToast.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { els.reportToast.classList.remove('show'); }, 3200);
+  }
+
+  function readPeopleStore() { return People ? People.read(localStorage) : { version: 1, people: [] }; }
+  function writePeopleStore() { return People ? People.write(localStorage, peopleStore) : false; }
+  function personMetaShort(p) {
+    if (p.lastUsedAt > 0) return 'В работе: ' + fmtDay(p.lastUsedAt) + (p.lastContext ? ' · ' + p.lastContext : '');
+    return 'Добавлен: ' + fmtDay(p.createdAt);
+  }
+  function personContext(found) {
+    if (!found || !currentRecord) return '';
+    var base = String(currentRecord.client || currentRecord.serviceLabel || 'Заказ').trim() || 'Заказ';
+    var ctx = found.ctx;
+    if (ctx.scope === 'project') return base + ' · проект';
+    var task = null, tasks = Array.isArray(currentRecord.tasks) ? currentRecord.tasks : [];
+    for (var i = 0; i < tasks.length; i++) if (String(tasks[i].id) === String(ctx.taskId)) task = tasks[i];
+    var taskName = task ? String(task.name || 'задача').trim() : 'задача';
+    if (ctx.scope === 'sub' && task) {
+      var sub = null, subs = Array.isArray(task.subs) ? task.subs : [];
+      for (var j = 0; j < subs.length; j++) if (String(subs[j].id) === String(ctx.subId)) sub = subs[j];
+      return base + ' · ' + taskName + ' / ' + (sub ? String(sub.name || 'подзадача').trim() : 'подзадача');
+    }
+    return base + ' · ' + taskName;
+  }
+  function setPeopleDbMessage(text) {
+    if (!els.peopleDbMessage) return;
+    els.peopleDbMessage.textContent = text;
+    if (peopleDbMessageTimer) clearTimeout(peopleDbMessageTimer);
+    if (text) peopleDbMessageTimer = setTimeout(function () { if (els.peopleDbMessage) els.peopleDbMessage.textContent = ''; }, 3600);
+  }
+  function renderPeopleDirectory() {
+    if (!els.peopleDbList || !els.peopleDbCount) return;
+    var list = People ? People.sorted(peopleStore) : [];
+    els.peopleDbCount.textContent = list.length + ' ' + plural(list.length, 'человек', 'человека', 'человек');
+    els.peopleDbEmpty.hidden = list.length > 0;
+    els.peopleDbList.innerHTML = list.map(function (p) {
+      return '<div class="people-db-item" data-people-id="' + esc(p.id) + '">' +
+        '<div class="people-db-item-copy"><strong>' + esc(p.name) + '</strong><span>' + esc(personMetaShort(p)) + '</span></div>' +
+        '<button class="icon-btn" type="button" data-people-remove="' + esc(p.id) + '" aria-label="Убрать ' + esc(p.name) + ' из справочника" title="Убрать из справочника">×</button>' +
+      '</div>';
+    }).join('');
+  }
+  function onPeopleDirectoryClick(e) {
+    var btn = e.target.closest ? e.target.closest('button[data-people-remove]') : null;
+    if (!btn || !People) return;
+    var person = People.findById(peopleStore, btn.getAttribute('data-people-remove'));
+    if (!person) return;
+    People.remove(peopleStore, person.id); writePeopleStore(); renderPeopleDirectory();
+    setPeopleDbMessage('«' + person.name + '» убран из справочника.');
+    if (activeNameInput) openPeopleMenu(activeNameInput);
+  }
+  function onPeopleAddSubmit(e) {
+    e.preventDefault(); if (!People) return;
+    var name = People.normalizeName(els.peopleAddInput.value);
+    if (!name) { setPeopleDbMessage('Введите имя.'); els.peopleAddInput.focus(); return; }
+    var result = People.add(peopleStore, name, { when: Date.now() });
+    if (result) {
+      writePeopleStore(); renderPeopleDirectory(); els.peopleAddInput.value = '';
+      setPeopleDbMessage(result.created ? '«' + name + '» добавлен в справочник.' : '«' + name + '» уже был в справочнике.');
+      if (activeNameInput) openPeopleMenu(activeNameInput);
+    }
+    els.peopleAddInput.focus();
+  }
+
+  // Подсказки имени: сохранённые люди, сначала недавние; можно сразу добавить новое имя.
+  function openPeopleMenu(input) {
+    if (!People || !els.peopleSuggest || !input) return;
+    activeNameInput = input;
+    var q = People.normalizeName(input.value);
+    var exact = q ? People.findByName(peopleStore, q) : null;
+    peopleMenuItems = People.sorted(peopleStore, q, 8);
+    if (exact && peopleMenuItems.indexOf(exact) < 0) peopleMenuItems.unshift(exact);
+    peopleMenuIndex = -1;
+    peopleMenuHasCreate = !!(q && !exact);
+    var html = '';
+    if (peopleMenuItems.length) {
+      html += '<p class="people-suggest-label">' + (q ? 'Из справочника' : 'Недавние и сохранённые') + '</p>';
+      peopleMenuItems.forEach(function (p, i) {
+        html += '<button class="people-suggest-option" type="button" role="option" tabindex="-1" id="people-option-' + i + '" data-people-option="' + i + '" aria-selected="false">' +
+          '<span class="people-suggest-name">' + esc(p.name) + '</span><small>' + esc(personMetaShort(p)) + '</small></button>';
+      });
+    }
+    if (peopleMenuHasCreate) {
+      html += '<button class="people-suggest-create" type="button" role="option" tabindex="-1" id="people-option-create" data-people-create="1" aria-selected="false">+ Добавить «' + esc(q) + '» в справочник</button>';
+    }
+    if (!html) html = '<p class="people-suggest-empty">Справочник пока пуст. Введите имя — и оно сохранится.</p>';
+    els.peopleSuggest.innerHTML = html;
+    els.peopleSuggest.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-controls', 'peopleSuggest');
+    input.removeAttribute('aria-activedescendant');
+    positionPeopleMenu(input);
+  }
+  function positionPeopleMenu(input) {
+    var menu = els.peopleSuggest; if (!menu || menu.hidden || !input) return;
+    var rect = input.getBoundingClientRect();
+    var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    var width = Math.min(Math.max(rect.width, 280), vw - 16);
+    menu.style.width = width + 'px';
+    menu.style.left = Math.max(8, Math.min(rect.left, vw - width - 8)) + 'px';
+    var height = menu.offsetHeight || 0;
+    var top = rect.bottom + 6;
+    if (top + height > vh - 8) top = Math.max(8, rect.top - height - 6);
+    menu.style.top = top + 'px';
+  }
+  function closePeopleMenu() {
+    if (els.peopleSuggest) els.peopleSuggest.hidden = true;
+    if (activeNameInput) {
+      activeNameInput.setAttribute('aria-expanded', 'false');
+      activeNameInput.removeAttribute('aria-activedescendant');
+    }
+    activeNameInput = null; peopleMenuItems = []; peopleMenuIndex = -1; peopleMenuHasCreate = false;
+  }
+  function movePeopleMenuActive(delta) {
+    if (!activeNameInput || !els.peopleSuggest || els.peopleSuggest.hidden) return;
+    var nodes = all('[role="option"]', els.peopleSuggest); if (!nodes.length) return;
+    if (peopleMenuIndex < 0) peopleMenuIndex = delta > 0 ? 0 : nodes.length - 1;
+    else peopleMenuIndex = (peopleMenuIndex + delta + nodes.length) % nodes.length;
+    nodes.forEach(function (node, i) {
+      var active = i === peopleMenuIndex;
+      node.classList.toggle('is-active', active);
+      node.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    var activeNode = nodes[peopleMenuIndex];
+    activeNameInput.setAttribute('aria-activedescendant', activeNode.id);
+    if (activeNode.scrollIntoView) activeNode.scrollIntoView({ block: 'nearest' });
+  }
+  function pickPersonOption(person) {
+    if (!activeNameInput || !person || !People) return;
+    var input = activeNameInput, found = findPerson(input); if (!found) return;
+    found.person.name = person.name; input.value = person.name;
+    People.remember(peopleStore, person.name, { when: Date.now(), context: personContext(found) });
+    writePeopleStore(); renderPeopleDirectory(); updateComputedUI(); scheduleSave(); closePeopleMenu();
+    input.focus({ preventScroll: true });
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+  }
+  function choosePeopleMenuIndex(index) {
+    if (!activeNameInput || !People) return;
+    var node = all('[role="option"]', els.peopleSuggest)[index]; if (!node) return;
+    if (node.hasAttribute('data-people-create')) {
+      var name = People.normalizeName(activeNameInput.value); if (!name) return;
+      var result = People.add(peopleStore, name, { when: Date.now() });
+      if (result) { writePeopleStore(); renderPeopleDirectory(); pickPersonOption(result.person); }
+      return;
+    }
+    var optionIndex = Number(node.getAttribute('data-people-option'));
+    var person = peopleMenuItems[optionIndex]; if (person) pickPersonOption(person);
+  }
+  function commitPersonName(input) {
+    if (!People) return;
+    var found = findPerson(input); if (!found) return;
+    var name = People.normalizeName(found.person.name);
+    if (!name) { found.person.name = ''; input.value = ''; return; }
+    found.person.name = name; input.value = name;
+    People.remember(peopleStore, name, { when: Date.now(), context: personContext(found) });
+    writePeopleStore(); renderPeopleDirectory(); scheduleSave();
+  }
+  function seedPeopleFromReports() {
+    if (!People) return;
+    var initialized = false;
+    try { initialized = localStorage.getItem(PEOPLE_KEY) !== null; } catch (e) { return; }
+    if (initialized) return;
+    var changed = false;
+    function take(team, when, context) {
+      (Array.isArray(team) ? team : []).forEach(function (p) {
+        var name = People.normalizeName(p && p.name); if (!name) return;
+        People.remember(peopleStore, name, { when: when, context: context }); changed = true;
+      });
+    }
+    history.forEach(function (record) {
+      var raw = reportsMap[String(record.id)]; if (!raw || typeof raw !== 'object') return;
+      var rep = Core.normalizeReport(raw, record);
+      var when = Number(raw.updatedAt) || Number(record.createdAt) || Date.now();
+      var base = String(record.client || record.serviceLabel || 'Заказ').trim() || 'Заказ';
+      take(rep.team, when, base + ' · проект');
+      (Array.isArray(record.tasks) ? record.tasks : []).forEach(function (t) {
+        var rt = rep.tasks[t.id]; if (!rt) return;
+        var tn = String(t.name || 'задача').trim();
+        take(rt.team, when, base + ' · ' + tn);
+        (Array.isArray(t.subs) ? t.subs : []).forEach(function (s) {
+          var rs = rt.subs[s.id]; if (!rs) return;
+          take(rs.team, when, base + ' · ' + tn + ' / ' + String(s.name || 'подзадача').trim());
+        });
+      });
+    });
+    if (changed) writePeopleStore();
   }
 
   // Безопасная арифметика в полях: только числа и + - * / со скобками, без eval.
@@ -153,7 +351,7 @@
   function personRowHtml(p) {
     var percentValue = Core.num(p.percent) > 0 ? plainNum(p.percent) : '';
     return '<div class="person-row" data-person-id="' + esc(p.id) + '">' +
-      '<div class="person-cell person-name-cell"><input class="input person-input" type="text" data-person-field="name" value="' + esc(p.name || '') + '" placeholder="Имя" maxlength="160" aria-label="Имя человека" autocomplete="off"></div>' +
+      '<div class="person-cell person-name-cell"><input class="input person-input" type="text" data-person-field="name" value="' + esc(p.name || '') + '" placeholder="Имя" maxlength="160" aria-label="Имя человека" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="peopleSuggest" aria-haspopup="listbox"></div>' +
       '<div class="person-cell person-what-cell"><input class="input person-input" type="text" data-person-field="what" value="' + esc(p.what || '') + '" placeholder="Что сделал(а)" maxlength="500" aria-label="Что выполнил этот человек" autocomplete="off"></div>' +
       '<div class="person-cell person-percent-cell"><span class="input-unit"><input class="input calc-input person-percent-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="percent" data-person-field="percent" value="' + esc(percentValue) + '" placeholder="0" aria-label="Доля работы в процентах"><span class="unit" aria-hidden="true">%</span></span></div>' +
       '<output class="person-amount" data-person-amount aria-label="Сумма к оплате">0 ₽</output>' +
@@ -388,6 +586,8 @@
   }
   function renderPage() {
     history = readHistory();
+    renderPeopleDirectory();
+    closePeopleMenu();
     // Если заказ удалили в другой вкладке, не храним его отчёт как осиротевшую запись.
     var liveIds = {};
     history.forEach(function (r) { liveIds[String(r.id)] = true; });
@@ -438,7 +638,7 @@
       updateComputedUI(); scheduleSave();
       var newRow = list ? list.querySelector('[data-person-id="' + String(person.id).replace(/"/g, '\\"') + '"]') : null;
       var nameInput = newRow ? newRow.querySelector('[data-person-field="name"]') : null;
-      if (nameInput) nameInput.focus({ preventScroll: true });
+      if (nameInput) { nameInput.focus({ preventScroll: true }); openPeopleMenu(nameInput); }
       return;
     }
     if (action === 'remove-person') {
@@ -484,18 +684,39 @@
         else { var pv = Core.num(r); found.person.percent = Core.clamp(pv, 0, 100); if (/^[+-]?(?:\d|[.,]\d)/.test(r) && pv >= 0 && pv <= 100) t._calcLast = pv; }
       } else if (f === 'name' || f === 'what') found.person[f] = t.value;
       updateComputedUI(); scheduleSave();
+      if (f === 'name') openPeopleMenu(t);
     }
   }
   function onReportFocusIn(e) {
-    var t = e.target; if (!t || !t.matches || !t.matches('input[data-calc]')) return;
+    var t = e.target; if (!t || !t.matches) return;
+    if (t.matches('input[data-person-field="name"]')) { openPeopleMenu(t); return; }
+    if (!t.matches('input[data-calc]')) return;
     clearCalcError(t); t._calcLast = t.value.trim() === '' ? null : Core.num(t.value);
   }
   function onReportKeydown(e) {
+    var t = e.target;
+    if (t && t.matches && t.matches('input[data-person-field="name"]') && activeNameInput === t) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePeopleMenuActive(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); movePeopleMenuActive(-1); return; }
+      if (e.key === 'Escape') { e.preventDefault(); closePeopleMenu(); return; }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (peopleMenuIndex >= 0) { choosePeopleMenuIndex(peopleMenuIndex); return; }
+        var exact = People ? People.findByName(peopleStore, t.value) : null;
+        if (exact) { pickPersonOption(exact); return; }
+        commitPersonName(t); closePeopleMenu(); return;
+      }
+    }
     if (e.key !== 'Enter') return;
-    var t = e.target; if (t && t.matches && t.matches('input[data-calc]')) { e.preventDefault(); commitCalc(t, true); }
+    if (t && t.matches && t.matches('input[data-calc]')) { e.preventDefault(); commitCalc(t, true); }
   }
   function onReportFocusOut(e) {
-    var t = e.target; if (t && t.matches && t.matches('input[data-calc]')) commitCalc(t, false);
+    var t = e.target; if (!t || !t.matches) return;
+    if (t.matches('input[data-person-field="name"]')) {
+      commitPersonName(t);
+      setTimeout(function () { if (activeNameInput === t && document.activeElement !== t) closePeopleMenu(); }, 120);
+    }
+    if (t.matches('input[data-calc]')) commitCalc(t, false);
   }
   function commitCalc(input, announce) {
     var kind = input.getAttribute('data-kind') || 'number';
@@ -525,7 +746,7 @@
   }
 
   function collect() {
-    ['reportStatus', 'reportToast', 'recordSelect', 'recordMeta', 'printBtn', 'emptyState', 'reportRoot', 'includeTeamToggle', 'includeTeamHint', 'totalExpensesValue', 'totalExpensesHint', 'remainingValue', 'remainingHint', 'actualHoursValue', 'actualHoursHint', 'teamDebtValue', 'teamDebtHint', 'teamSummaryTotal', 'teamPeople', 'teamEmpty', 'teamOverWarning', 'reportTree'].forEach(function (id) { els[id] = byId(id); });
+    ['reportStatus', 'reportToast', 'recordSelect', 'recordMeta', 'printBtn', 'emptyState', 'reportRoot', 'includeTeamToggle', 'includeTeamHint', 'totalExpensesValue', 'totalExpensesHint', 'remainingValue', 'remainingHint', 'actualHoursValue', 'actualHoursHint', 'teamDebtValue', 'teamDebtHint', 'teamSummaryTotal', 'teamPeople', 'teamEmpty', 'teamOverWarning', 'reportTree', 'peopleDb', 'peopleDbCount', 'peopleDbList', 'peopleDbEmpty', 'peopleDbMessage', 'peopleAddForm', 'peopleAddInput', 'peopleAddBtn', 'peopleSuggest'].forEach(function (id) { els[id] = byId(id); });
   }
   function bind() {
     els.recordSelect.addEventListener('change', function () {
@@ -540,8 +761,23 @@
     els.reportRoot.addEventListener('focusin', onReportFocusIn);
     els.reportRoot.addEventListener('focusout', onReportFocusOut);
     els.reportRoot.addEventListener('keydown', onReportKeydown);
-    window.addEventListener('pagehide', flushSave);
-    window.addEventListener('beforeunload', flushSave);
+    els.peopleAddForm.addEventListener('submit', onPeopleAddSubmit);
+    els.peopleDbList.addEventListener('click', onPeopleDirectoryClick);
+    els.peopleSuggest.addEventListener('mousedown', function (e) {
+      if (e.target.closest && e.target.closest('[role="option"]')) e.preventDefault();
+    });
+    els.peopleSuggest.addEventListener('click', function (e) {
+      var option = e.target.closest ? e.target.closest('[role="option"]') : null; if (!option) return;
+      choosePeopleMenuIndex(all('[role="option"]', els.peopleSuggest).indexOf(option));
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!activeNameInput || e.target === activeNameInput || els.peopleSuggest.contains(e.target)) return;
+      commitPersonName(activeNameInput); closePeopleMenu();
+    });
+    window.addEventListener('scroll', function () { if (activeNameInput) positionPeopleMenu(activeNameInput); }, true);
+    window.addEventListener('resize', function () { if (activeNameInput) positionPeopleMenu(activeNameInput); });
+    window.addEventListener('pagehide', function () { if (activeNameInput) commitPersonName(activeNameInput); flushSave(); });
+    window.addEventListener('beforeunload', function () { if (activeNameInput) commitPersonName(activeNameInput); flushSave(); });
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushSave(); });
     window.addEventListener('storage', function (e) {
       if (e.key === HISTORY_KEY) {
@@ -550,6 +786,9 @@
         renderPage();
       } else if (e.key === REPORTS_KEY && !saveTimer) {
         reportsMap = readReports(); renderPage();
+      } else if (e.key === PEOPLE_KEY) {
+        peopleStore = readPeopleStore(); renderPeopleDirectory();
+        if (activeNameInput) openPeopleMenu(activeNameInput);
       }
     });
     window.addEventListener('popstate', function () {
@@ -559,6 +798,9 @@
   function init() {
     collect();
     reportsMap = readReports();
+    history = readHistory();
+    peopleStore = readPeopleStore();
+    seedPeopleFromReports();
     selectedId = selectedFromQuery();
     bind();
     renderPage();

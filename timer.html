@@ -7,6 +7,9 @@
 <meta name="description" content="Таймер для учёта времени по заказам и задачам: пауза, отмена и итоги по каждому проекту.">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="timer.css">
+<link rel="stylesheet" href="calendar-ui.css">
+<script src="calendar-core.js" defer></script>
+<script src="calendar-ui.js" defer></script>
 <script src="timer.js" defer></script>
 </head>
 <body>
@@ -107,6 +110,64 @@
       <p class="summary-empty" id="summaryEmpty">Пока нет записанных замеров. Начните таймер — после завершения время появится здесь и в истории заказа.</p>
     </section>
   </div>
+
+  <section class="timer-panel cal-panel" id="calPanel" aria-labelledby="calTitle">
+    <header class="cal-head">
+      <div>
+        <p class="panel-kicker">Календарь</p>
+        <h2 id="calTitle">События и заказы</h2>
+        <p class="cal-lead">Подключите Яндекс Календарь или загрузите файл .ics. События на ближайшие 7 дней появятся здесь; по совпадению имени клиента или названия задачи можно сразу выбрать заказ в таймере.</p>
+      </div>
+      <div class="cal-head-side">
+        <span class="panel-badge cal-badge" id="calBadge">Не подключён</span>
+        <div class="cal-tools">
+          <button class="btn btn-ghost btn-small" id="calRefreshBtn" type="button" hidden>Обновить</button>
+          <button class="btn btn-small cal-settings-toggle" id="calSettingsToggle" type="button" aria-expanded="true" aria-controls="calSettings">Подключить</button>
+        </div>
+      </div>
+    </header>
+    <p class="cal-status" id="calStatus" role="status" aria-live="polite"></p>
+
+    <div class="cal-settings" id="calSettings" hidden>
+      <div class="cal-settings-help">
+        <h3>Как подключить</h3>
+        <ol class="cal-steps">
+          <li>В Яндекс Календаре откройте <strong>Настройки → Экспорт календаря</strong> и скопируйте приватную ссылку iCal.</li>
+          <li>Вставьте её ниже и нажмите «Сохранить и загрузить». Браузер обратится к календарю через маленький локальный помощник — он запускается файлом <code>calendar-bridge.cmd</code> из папки калькулятора.</li>
+          <li>Пока вкладка с таймером открыта, события обновляются автоматически раз в 5 минут. Или загрузите выгруженный файл <code>.ics</code> вручную — без помощника и без ссылки.</li>
+        </ol>
+      </div>
+      <form class="cal-url-form" id="calSettingsForm" novalidate>
+        <label class="field cal-url-field" for="calUrl">
+          <span class="field-label">Приватная ссылка iCal из Яндекс Календаря</span>
+          <span class="cal-url-row">
+            <input class="cal-input" id="calUrl" type="password" name="icalUrl" autocomplete="off" spellcheck="false" placeholder="https://calendar.yandex.ru/export/ics.xml?...">
+            <button class="btn btn-ghost btn-small cal-reveal" id="calUrlShow" type="button" aria-pressed="false">Показать</button>
+          </span>
+        </label>
+        <p class="cal-field-error" id="calUrlError" role="alert" hidden></p>
+        <div class="cal-form-actions">
+          <button class="btn btn-small cal-btn-primary" id="calSaveBtn" type="submit">Сохранить и загрузить</button>
+          <button class="btn btn-ghost btn-small cal-danger" id="calForgetBtn" type="button" hidden>Отключить календарь</button>
+        </div>
+      </form>
+      <div class="cal-file-block">
+        <p class="cal-file-title">Или загрузите файл календаря <span>.ics</span></p>
+        <label class="cal-file-label" for="calFileInput">
+          <span>Выбрать файл .ics</span>
+          <input class="cal-file-input" id="calFileInput" type="file" accept=".ics,text/calendar,text/plain">
+        </label>
+        <p class="cal-field-error" id="calFileError" role="alert" hidden></p>
+      </div>
+      <p class="cal-privacy">Ссылка iCal и события хранятся только в этом браузере и не попадают в JSON-бэкап. Ссылка даёт доступ к календарю — не пересылайте её и не публикуйте.</p>
+    </div>
+
+    <div class="cal-upcoming-head" id="calUpcomingHead" hidden>
+      <h3>Ближайшие 7 дней</h3>
+    </div>
+    <div class="cal-events" id="calEvents" aria-live="polite"></div>
+    <p class="cal-empty" id="calEmpty" hidden>На ближайшие 7 дней событий нет.</p>
+  </section>
 
   <section class="timer-panel sessions-card" aria-labelledby="sessionsTitle">
     <header class="sessions-head">

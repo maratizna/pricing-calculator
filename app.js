@@ -3134,13 +3134,30 @@
     if (changed) writeReportsStore(reports);
     return changed;
   }
+  // Справочник людей живёт отдельно от заказов: удаление истории его не затрагивает.
+  function readPeopleStore() {
+    var Core = window.PricingPeopleCore;
+    if (!Core) return { version: 1, people: [] };
+    try { return Core.read(localStorage); } catch (e) { return Core.empty(); }
+  }
+  function mergeImportedPeople(incoming) {
+    var Core = window.PricingPeopleCore;
+    if (!Core || !incoming) return 0;
+    try {
+      var result = Core.merge(Core.read(localStorage), incoming);
+      var changed = result.added + result.updated;
+      if (changed) Core.write(localStorage, result.store);
+      return changed;
+    } catch (e) { return 0; }
+  }
   function buildBackupPayload(timeField) {
     var timer = readTimerStore();
-    var payload = { app: 'pricing-calculator', version: 6 };
+    var payload = { app: 'pricing-calculator', version: 7 };
     payload[timeField || 'exportedAt'] = new Date().toISOString();
     payload.history = state.history;
     payload.timerSessions = Array.isArray(timer.sessions) ? timer.sessions : [];
     payload.reports = reportsForHistory();
+    payload.people = readPeopleStore();
     return payload;
   }
 
@@ -3205,6 +3222,7 @@
         var list = Array.isArray(data) ? data : (data && Array.isArray(data.history) ? data.history : []);
         var timerAdded = mergeImportedTimerSessions(data && !Array.isArray(data) ? data.timerSessions : null);
         var incomingReports = data && !Array.isArray(data) ? data.reports : null;
+        var peopleChanged = mergeImportedPeople(data && !Array.isArray(data) ? data.people : null);
         var reportsAdded = 0;
         if (list.length) {
           state.history = mergeHistory(list);
@@ -3215,7 +3233,7 @@
           reportsAdded = mergeImportedReports(incomingReports);
           if (timerAdded) updateHistoryTimerBadges();
         }
-        if (!list.length && !timerAdded && !reportsAdded) {
+        if (!list.length && !timerAdded && !reportsAdded && !peopleChanged) {
           toast('В файле нет записей');
           return;
         }
@@ -3223,6 +3241,7 @@
         if (list.length) parts.push('записей: ' + list.length);
         if (timerAdded) parts.push('замеров таймера: ' + timerAdded);
         if (reportsAdded) parts.push('отчётов по факту: ' + reportsAdded);
+        if (peopleChanged) parts.push('людей в справочнике: ' + peopleChanged);
         toast('Импортировано ' + parts.join(', '));
       } catch (e) {
         toast('Не удалось прочитать JSON');
@@ -3553,6 +3572,7 @@
         }).then(function (text) {
           if (!text) return null;
           var data = JSON.parse(text);
+          if (data) mergeImportedPeople(data.people);
           if (data && Array.isArray(data.history) && data.history.length) {
             state.history = mergeHistory(data.history);
             mergeImportedTimerSessions(data.timerSessions);
@@ -3581,6 +3601,7 @@
       }).then(function (text) {
         if (!text) return;
         var data = JSON.parse(text);
+        if (data) mergeImportedPeople(data.people);
         if (data && Array.isArray(data.history) && data.history.length) {
           state.history = mergeHistory(data.history);
           mergeImportedTimerSessions(data.timerSessions);

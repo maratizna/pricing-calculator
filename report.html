@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="report.css">
 <script src="report-core.js" defer></script>
+<script src="people-core.js" defer></script>
 <script src="report.js" defer></script>
 </head>
 <body class="report-page">
@@ -49,6 +50,32 @@
       <p class="order-meta" id="recordMeta">Сохранённые заказы появятся здесь.</p>
       <button class="btn btn-ghost btn-small" id="printBtn" type="button" disabled>Печать / PDF</button>
     </div>
+  </section>
+
+  <section class="people-db no-print" aria-labelledby="peopleDbTitle">
+    <details class="people-db-details" id="peopleDb" open>
+      <summary class="people-db-summary">
+        <span class="people-db-summary-copy">
+          <span class="kicker">Справочник</span>
+          <span class="people-db-title" id="peopleDbTitle">Люди, с которыми вы работаете</span>
+        </span>
+        <span class="people-db-count" id="peopleDbCount">0 человек</span>
+        <span class="people-db-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="people-db-body">
+        <p class="people-db-lead">Добавьте людей заранее — имена будут подсказываться в строках «Кто ещё работал». Недавние исполнители всегда сверху.</p>
+        <form class="people-add-form" id="peopleAddForm" autocomplete="off">
+          <label class="people-add-label" for="peopleAddInput">Добавить человека</label>
+          <div class="people-add-row">
+            <input class="input" id="peopleAddInput" type="text" maxlength="160" placeholder="Имя и фамилия" autocomplete="off">
+            <button class="btn btn-primary btn-small" id="peopleAddBtn" type="submit">Добавить</button>
+          </div>
+        </form>
+        <div class="people-db-list" id="peopleDbList"></div>
+        <p class="people-db-empty" id="peopleDbEmpty">Пока никого. Добавьте первого — или начните вписывать имя в отчёте, оно сохранится само.</p>
+        <p class="people-db-foot">Справочник хранится только в этом браузере и входит в резервную копию JSON. <span id="peopleDbMessage" role="status" aria-live="polite"></span></p>
+      </div>
+    </details>
   </section>
 
   <section class="report-empty" id="emptyState" hidden>
@@ -113,5 +140,6 @@
 </main>
 
 <div class="toast" id="reportToast" role="status" aria-live="polite"></div>
+<div class="people-suggest" id="peopleSuggest" role="listbox" aria-label="Сохранённые люди" hidden></div>
 </body>
 </html>

@@ -761,6 +761,10 @@
     window.addEventListener('pageshow', function () {
       refreshFromStorage();
     });
+
+    window.addEventListener('pricing:timer-refresh', function () {
+      refreshFromStorage();
+    });
   }
 
   function applyQuerySelection() {
