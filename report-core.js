@@ -21,6 +21,29 @@
     if (e.qty === undefined && e.price === undefined && e.amount !== undefined) return Math.max(0, num(e.amount));
     return Math.max(0, num(e.qty)) * Math.max(0, num(e.price));
   }
+  // Составные расходы отчёта: строки «название · количество · единица · цена».
+  function normalizeExpenseItems(list) {
+    if (!Array.isArray(list)) return [];
+    var seen = {};
+    return list.filter(function (e) { return e && typeof e === 'object'; }).map(function (e) {
+      var id = e.id !== undefined && e.id !== null && String(e.id) ? String(e.id) : uid('expense');
+      while (seen[id]) id = uid('expense');
+      seen[id] = true;
+      var hasQty = e.qty !== undefined || e.price !== undefined;
+      return {
+        id: id,
+        name: String(e.name === undefined || e.name === null ? '' : e.name).slice(0, 200),
+        qty: Math.max(0, num(hasQty ? e.qty : 1)),
+        unit: String(e.unit === undefined || e.unit === null ? (hasQty ? 'шт' : '₽') : e.unit).slice(0, 24) || 'шт',
+        price: Math.max(0, num(hasQty ? e.price : e.amount))
+      };
+    });
+  }
+  function expenseItemsSum(items) {
+    var sum = 0;
+    (Array.isArray(items) ? items : []).forEach(function (e) { sum += Math.max(0, num(e && e.qty)) * Math.max(0, num(e && e.price)); });
+    return sum;
+  }
   function plannedTask(task) {
     var subs = Array.isArray(task && task.subs) ? task.subs : [];
     var hours = 0, work = 0;
@@ -52,7 +75,7 @@
     var hours;
     if (record.totalHours !== undefined && record.totalHours !== null) hours = Math.max(0, num(record.totalHours));
     else hours = tasks.length ? taskHours + Math.max(0, num(form.travelHours)) : Math.max(0, num(form.hours)) + Math.max(0, num(form.travelHours));
-    return { hours: hours, direct: direct, price: Math.max(0, num(record.price)), income: num(record.income), tasks: taskMap };
+    return { hours: hours, direct: direct, price: Math.max(0, num(record.price)), income: num(record.income), revisions: Math.max(0, num(record.revisions)), tasks: taskMap };
   }
   function shares(record) {
     var tasks = getProjectTasks(record);
@@ -105,9 +128,9 @@
       var rawSubs = rt.subs && typeof rt.subs === 'object' ? rt.subs : {};
       (Array.isArray(t.subs) ? t.subs : []).forEach(function (s) {
         var rs = rawSubs[s.id] && typeof rawSubs[s.id] === 'object' ? rawSubs[s.id] : {};
-        subs[s.id] = { actualHours: nullableActual(rs.actualHours), actualExpenses: nullableActual(rs.actualExpenses), team: normalizeTeam(rs.team) };
+        subs[s.id] = { actualHours: nullableActual(rs.actualHours), actualExpenses: nullableActual(rs.actualExpenses), expenseItems: normalizeExpenseItems(rs.expenseItems), team: normalizeTeam(rs.team) };
       });
-      tasks[t.id] = { actualHours: nullableActual(rt.actualHours), actualExpenses: nullableActual(rt.actualExpenses), team: normalizeTeam(rt.team), subs: subs };
+      tasks[t.id] = { actualHours: nullableActual(rt.actualHours), actualExpenses: nullableActual(rt.actualExpenses), expenseItems: normalizeExpenseItems(rt.expenseItems), team: normalizeTeam(rt.team), subs: subs };
     });
     return {
       version: 1,
@@ -115,6 +138,8 @@
       includeTeamInCost: raw.includeTeamInCost !== false,
       actualHours: nullableActual(raw.actualHours),
       actualExpenses: nullableActual(raw.actualExpenses),
+      actualRevisions: nullableActual(raw.actualRevisions),
+      expenseItems: normalizeExpenseItems(raw.expenseItems),
       team: normalizeTeam(raw.team),
       tasks: tasks,
       updatedAt: raw.updatedAt || null
@@ -141,6 +166,24 @@
     if (explicit !== null) return { value: explicit, source: 'own', auto: c.any ? c.value : null, autoKnown: c.any };
     if (c.any) return { value: c.value, source: 'children', auto: c.value, autoKnown: true };
     return { value: null, source: 'none', auto: null, autoKnown: false };
+  }
+  // Строки расходов прибавляются к прежнему итогу: ручной сумме или сумме нижних уровней.
+  function addExpenseItems(combined, items) {
+    var sum = expenseItemsSum(items);
+    var hasItems = Array.isArray(items) && items.length > 0;
+    if (!hasItems) return combined;
+    var baseValue = combined.value;
+    var source = combined.source;
+    if (source === 'none') source = 'items';
+    return {
+      value: (baseValue === null ? 0 : baseValue) + sum,
+      source: source,
+      auto: combined.auto,
+      autoKnown: combined.autoKnown,
+      baseValue: baseValue,
+      itemsSum: sum,
+      hasItems: true
+    };
   }
   function percentOver(team) {
     var sum = 0;
@@ -175,17 +218,17 @@
       subs.forEach(function (s) {
         var rs = rt.subs && rt.subs[s.id] ? rt.subs[s.id] : {};
         var hn = combine(rs.actualHours === undefined ? null : rs.actualHours, []);
-        var en = combine(rs.actualExpenses === undefined ? null : rs.actualExpenses, []);
+        var en = addExpenseItems(combine(rs.actualExpenses === undefined ? null : rs.actualExpenses, []), rs.expenseItems);
         subMap[s.id] = { hours: hn, expenses: en };
         subHours.push(hn.value); subExpenses.push(en.value);
       });
       subNodes[t.id] = subMap;
       var th = combine(rt.actualHours === undefined ? null : rt.actualHours, subHours);
-      var te = combine(rt.actualExpenses === undefined ? null : rt.actualExpenses, subExpenses);
+      var te = addExpenseItems(combine(rt.actualExpenses === undefined ? null : rt.actualExpenses, subExpenses), rt.expenseItems);
       taskNodes[t.id] = { hours: th, expenses: te };
     });
     var projectHours = combine(report.actualHours, tasks.map(function (t) { return taskNodes[t.id].hours.value; }));
-    var projectExpenses = combine(report.actualExpenses, tasks.map(function (t) { return taskNodes[t.id].expenses.value; }));
+    var projectExpenses = addExpenseItems(combine(report.actualExpenses, tasks.map(function (t) { return taskNodes[t.id].expenses.value; })), report.expenseItems);
     var project = { hours: projectHours, expenses: projectExpenses };
 
     var assignments = [];
@@ -227,6 +270,8 @@
     var totalExpenses = directExpenses + (includeTeam ? teamTotal : 0);
     var effectiveDirect = hasDirectData ? directExpenses : planned.direct;
     var remaining = planned.income + planned.direct - effectiveDirect - teamTotal;
+    var actualRevisions = nullableActual(report.actualRevisions);
+    var hasRevisionsData = actualRevisions !== null;
     return {
       project: project, tasks: taskNodes, subs: subNodes, planned: planned, shares: sharesObj,
       assignments: assignments, people: people, peopleCount: peopleCount, teamTotal: teamTotal,
@@ -235,12 +280,15 @@
       actualHours: actualHours, directExpenses: directExpenses, totalExpenses: totalExpenses,
       effectiveDirect: effectiveDirect, remaining: remaining, deltaHours: hasHoursData ? actualHours - planned.hours : null,
       deltaDirect: hasDirectData ? directExpenses - planned.direct : null,
-      filled: hasHoursData || hasDirectData || teamTotal > 0
+      actualRevisions: actualRevisions, hasRevisionsData: hasRevisionsData,
+      deltaRevisions: hasRevisionsData ? actualRevisions - planned.revisions : null,
+      filled: hasHoursData || hasDirectData || hasRevisionsData || teamTotal > 0
     };
   }
 
   var api = {
     num: num, clamp: clamp, uid: uid, getProjectTasks: getProjectTasks, expenseLineSum: expenseLineSum,
+    normalizeExpenseItems: normalizeExpenseItems, expenseItemsSum: expenseItemsSum,
     plannedTask: plannedTask, plannedSummary: plannedSummary, shares: shares, normalizeTeam: normalizeTeam,
     normalizeReport: normalizeReport, createDefaultReport: createDefaultReport, extraExpensesSum: extraExpensesSum,
     percentOver: percentOver, getTeam: getTeam, baseFor: baseFor, computeReport: computeReport

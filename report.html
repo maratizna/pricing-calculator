@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Отчёт по факту — Калькулятор цен</title>
-<meta name="description" content="Отчёт после работы: фактические расходы и время по проекту, задачам и подзадачам, план против факта и расчёт с командой в процентах.">
+<meta name="description" content="Отчёт после работы: фактические расходы по строкам и время по проекту, задачам и подзадачам, правки и итерации, план против факта и расчёт с командой.">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="report.css">
 <script src="report-core.js" defer></script>
@@ -105,7 +105,8 @@
         </div>
         <div class="fact-side-grid">
           <div class="fact-kpi"><span>Часов по факту</span><strong id="actualHoursValue">—</strong><small id="actualHoursHint"></small></div>
-          <div class="fact-kpi"><span>Команде</span><strong id="teamDebtValue">0 ₽</strong><small id="teamDebtHint"></small></div>
+          <div class="fact-kpi fact-kpi-revisions"><span>Правок и итераций</span><strong id="actualRevisionsValue">—</strong><small id="actualRevisionsHint"></small></div>
+          <div class="fact-kpi fact-kpi-team"><span>Команде</span><strong id="teamDebtValue">0 ₽</strong><small id="teamDebtHint"></small></div>
         </div>
       </div>
     </section>
@@ -129,11 +130,30 @@
         <div>
           <p class="kicker">Что было на самом деле</p>
           <h2 id="detailTitle">План и факт по работе</h2>
-          <p>Пустые поля не считаются. Если заполнить общий итог проекта или задачи, он заменит сумму нижних строк — это удобно, когда разбивки нет. Подсказка под полями покажет, что именно учтено.</p>
+          <p>Пустые поля не считаются. Фактические расходы можно расписать по строкам: под задачей, подзадачей и отдельно внизу — для всего проекта. «Сумма без разбивки» заменяет расходы нижних строк, а добавленные строки расходов прибавляются к ней сверху. Подсказка под полями покажет, что именно учтено.</p>
         </div>
       </header>
       <div id="reportTree"></div>
     </section>
+
+    <section class="task-summary" id="taskSummary" aria-labelledby="taskSummaryTitle" hidden>
+      <header class="task-summary-head">
+        <div>
+          <p class="kicker">Коротко</p>
+          <h2 id="taskSummaryTitle">Итог по задачам</h2>
+        </div>
+        <p class="task-summary-note">Фактические часы и прямые расходы по задачам — без выплат команде.</p>
+      </header>
+      <div class="task-summary-scroll">
+        <table class="task-summary-table">
+          <thead><tr><th scope="col">№</th><th scope="col">Задача</th><th scope="col" class="num">Часов</th><th scope="col" class="num">Расходы</th></tr></thead>
+          <tbody id="taskSummaryBody"></tbody>
+          <tfoot id="taskSummaryFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <div id="generalExpenses"></div>
 
     <footer class="report-footnote">Отчёт хранится только в этом браузере и не меняет цену заказа в истории. Его можно сохранить в резервной копии JSON на странице расчёта.</footer>
   </div>
