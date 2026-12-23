@@ -621,7 +621,7 @@ function persistNow() {
       '<div class="sub-extra-row">' +
         '<label class="sub-extra-field"><span class="actual-label">Тип</span><select class="select" data-sub-field="kind" aria-label="Тип подзадачи">' + kindOpts + '</select></label>' +
         '<label class="sub-extra-field"><span class="actual-label">Ответственный</span><input class="input" type="text" data-sub-field="responsible" value="' + esc(state.responsible || '') + '" placeholder="' + esc(SELF_NAME) + ' (вы)" maxlength="160" aria-label="Ответственный за подзадачу" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="peopleSuggest" aria-haspopup="listbox"></label>' +
-        '<label class="sub-extra-field sub-extra-percent"><span class="actual-label">Доля ответственного, %</span><span class="input-unit"><input class="input calc-input" type="text" inputmode="decimal" data-calc="1" data-kind="percent" data-sub-field="responsiblePercent" value="' + esc(percent > 0 ? plainNum(percent) : '0') + '" placeholder="' + plainNum(autoPercent) + '" aria-label="Доля ответственного в процентах"><span class="unit" aria-hidden="true">%</span></span></label>' +
+        '<label class="sub-extra-field sub-extra-percent"><span class="actual-label">Доля, %</span><span class="input-unit"><input class="input calc-input" type="text" inputmode="decimal" data-calc="1" data-kind="percent" data-sub-field="responsiblePercent" value="' + esc(percent > 0 ? plainNum(percent) : '0') + '" placeholder="' + plainNum(autoPercent) + '" aria-label="Доля ответственного в процентах"><span class="unit" aria-hidden="true">%</span></span></label>' +
       '</div>' +
     '</div>';
   }

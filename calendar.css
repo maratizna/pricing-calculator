@@ -128,8 +128,6 @@ img { max-width: 100%; display: block; }
 .kicker {
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent);
   margin-bottom: 12px;
 }
@@ -327,8 +325,6 @@ img { max-width: 100%; display: block; }
 .day-kicker {
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent);
   margin-bottom: 4px;
 }
@@ -410,8 +406,6 @@ img { max-width: 100%; display: block; }
   color: var(--on-dark-muted);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .summary-value {
@@ -426,7 +420,7 @@ img { max-width: 100%; display: block; }
 .summary-value strong {
   font-family: var(--font-display);
   font-size: var(--text-display);
-  line-height: 0.95;
+  line-height: 1.15;
   font-weight: 650;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -543,7 +537,6 @@ img { max-width: 100%; display: block; }
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 .cal-weekdays span + span { border-left: 1px solid var(--line); }
@@ -685,7 +678,7 @@ img { max-width: 100%; display: block; }
   .cal-day { min-height: 88px; padding: 5px 6px; gap: 4px; }
   .cal-day-num { width: 22px; height: 22px; font-size: var(--text-sm); }
   .cal-day-plan-text { font-size: var(--text-sm); }
-  .cal-day-mark { font-size: 11px; padding: 1px 4px; }
+  .cal-day-mark { font-size: var(--text-xs); padding: 1px 4px; }
   .summary-value strong { font-size: var(--text-3xl); }
 }
 
@@ -703,10 +696,10 @@ img { max-width: 100%; display: block; }
     font-size: 0;
     line-height: 0;
   }
-  .cal-weekdays span { font-size: 12px; }
+  .cal-weekdays span { font-size: var(--text-xs); }
   .cal-legend { gap: 6px 10px; }
-  .legend-item { font-size: 12px; }
-  .legend-mark { font-size: 12px; }
+  .legend-item { font-size: var(--text-xs); }
+  .legend-mark { font-size: var(--text-xs); }
   .cal-controls { gap: 4px; }
   .summary-value strong { font-size: var(--text-2xl); }
 }
@@ -715,3 +708,18 @@ img { max-width: 100%; display: block; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* Ясная шапка: длинные названия разделов не переносятся и не выходят за край. */
+@media (max-width: 1180px) {
+  .brand-name { white-space: nowrap; }
+  .topnav a { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+  .save-status { display: none; }
+}
+@media (max-width: 1000px) {
+  .topbar { padding-left: 16px; padding-right: 16px; gap: 10px; }
+  .topnav { margin-left: 8px; gap: 0; }
+  .topnav a { padding-left: 6px; padding-right: 6px; }
+  .topbar-right { gap: 8px; }
+}
+
+@media (max-width: 900px) { .topnav { display: none; } }

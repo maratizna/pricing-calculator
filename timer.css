@@ -79,8 +79,6 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
   margin-bottom: 12px;
   font-size: var(--text-sm);
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent);
 }
 .timer-intro h1 {
@@ -123,8 +121,6 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
   display: flex; align-items: center; gap: 8px;
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--on-dark-muted);
 }
 .state-dot { width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--on-dark-muted); flex: none; }
@@ -149,7 +145,7 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
 .board-clock {
   margin: 28px 0 24px;
   font-family: var(--font-mono);
-  font-size: clamp(52px, 8.4vw, 88px);
+  font-size: var(--text-display);
   font-weight: 500;
   line-height: 0.98;
   letter-spacing: -0.045em;
@@ -220,7 +216,7 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
   padding: 24px;
   min-width: 0;
 }
-.panel-kicker { margin-bottom: 6px; font-size: var(--text-xs); font-weight: 650; letter-spacing: 0.085em; text-transform: uppercase; color: var(--accent); }
+.panel-kicker { margin-bottom: 6px; font-size: var(--text-xs); font-weight: 650; color: var(--accent); }
 .panel-heading, .summary-head, .sessions-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .panel-heading h2, .summary-head h2, .sessions-head h2 { font-size: var(--text-xl); line-height: var(--leading-snug); font-weight: 600; letter-spacing: -0.02em; }
 .panel-step { font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 500; color: var(--muted); line-height: 1.2; padding-top: 2px; user-select: none; }
@@ -346,7 +342,7 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
   .topnav { display: none; }
   .timer-layout { grid-template-columns: minmax(0, 1fr); }
   .timer-board { padding: 24px; }
-  .board-clock { font-size: clamp(52px, 11vw, 80px); }
+  .board-clock { font-size: var(--text-display); }
 }
 @media (max-width: 720px) {
   .topbar { padding: 0 16px; }
@@ -357,7 +353,7 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
   .intro-sub { font-size: var(--text-base); }
   .timer-board { padding: 20px; border-radius: var(--radius-md); }
   .board-context h2 { font-size: var(--text-lg); }
-  .board-clock { margin: 24px 0 22px; font-size: clamp(44px, 13.4vw, 68px); letter-spacing: -0.05em; }
+  .board-clock { margin: 24px 0 22px; font-size: var(--text-display); }
   .board-bottom { align-items: stretch; flex-direction: column; gap: 18px; }
   .board-totals { gap: 24px; }
   .board-totals dd { font-size: var(--text-md); }
@@ -375,7 +371,7 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
     gap: 2px 10px;
     padding: 12px 0;
   }
-  .session-date { grid-area: date; font-size: 11px; }
+  .session-date { grid-area: date; font-size: var(--text-xs); }
   .session-context { grid-area: context; }
   .session-duration { grid-area: duration; font-size: var(--text-label); }
   .session-row .icon-btn { grid-area: remove; }
@@ -390,4 +386,17 @@ main.timer-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+}
+
+/* Ясная шапка: длинные названия разделов не переносятся и не выходят за край. */
+@media (max-width: 1180px) {
+  .brand-name { white-space: nowrap; }
+  .topnav a { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+  .save-status { display: none; }
+}
+@media (max-width: 1000px) {
+  .topbar { padding-left: 16px; padding-right: 16px; gap: 10px; }
+  .topnav { margin-left: 8px; gap: 0; }
+  .topnav a { padding-left: 6px; padding-right: 6px; }
+  .topbar-right { gap: 8px; }
 }

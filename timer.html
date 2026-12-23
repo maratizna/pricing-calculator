@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Таймер работы — Калькулятор цен</title>
 <meta name="description" content="Таймер для учёта времени по заказам и задачам: пауза, отмена и итоги по каждому проекту.">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="timer.css">
-<link rel="stylesheet" href="calendar-ui.css">
+<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
+<link rel="stylesheet" href="timer.css?v=20261223-clear6">
+<link rel="stylesheet" href="calendar-ui.css?v=20261223-clear6">
 <script src="calendar-core.js" defer></script>
-<script src="calendar-ui.js?v=20261223-final1" defer></script>
+<script src="calendar-ui.js?v=20261223-clear6" defer></script>
 <script src="timer.js" defer></script>
 </head>
 <body>
@@ -24,8 +24,8 @@
     <a href="history.html">История</a>
     <a href="calendar.html">Календарь</a>
     <a href="timer.html" class="is-active" aria-current="page">Таймер</a>
-    <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Отчёт</a>
-  <a href="services.html">Сервисы</a>
+    <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Факт по заказу</a>
+  <a href="services.html">Сервисы и токены</a>
   </nav>
   <div class="topbar-right">
     <span class="save-status" id="timerStatus" aria-live="polite">Хранится в браузере</span>
@@ -183,7 +183,7 @@
     <p class="sessions-limit" id="sessionsLimitNote" hidden>Показаны 30 последних замеров. В итогах учтены все.</p>
   </section>
 
-  <p class="timer-footnote">Итог попадает в историю только после кнопки «Завершить и записать». <a href="history.html">Открыть историю заказов</a>, <a href="report.html">отчёт по факту</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
+  <p class="timer-footnote">Итог попадает в историю только после кнопки «Завершить и записать». <a href="history.html">Открыть историю заказов</a>, <a href="report.html">«Факт по заказу»</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
 </main>
 
 <div class="toast" id="timerToast" role="status" aria-live="polite"></div>

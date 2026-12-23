@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>История и оплаты — Калькулятор цен</title>
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="app.css?v=20261223-tasks1">
+<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
+<link rel="stylesheet" href="app.css?v=20261223-clear6">
 <script src="calendar-data.js" defer></script>
 <script src="people-core.js" defer></script>
-<script src="report-core.js?v=20261223-tasks1" defer></script>
-<script src="order-versions.js?v=20261223-notemplates1" defer></script>
-<script src="services-core.js?v=20261223-services1" defer></script>
-<script src="app.js?v=20261223-tasks1" defer></script>
+<script src="report-core.js?v=20261223-clear6" defer></script>
+<script src="order-versions.js?v=20261223-clear6" defer></script>
+<script src="services-core.js?v=20261223-clear6" defer></script>
+<script src="app.js?v=20261223-clear6" defer></script>
 </head>
 <body class="history-page" data-page="history">
 
@@ -26,8 +26,8 @@
     <a href="history.html" aria-current="page">История</a>
     <a href="calendar.html">Календарь</a>
     <a href="timer.html">Таймер</a>
-    <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Отчёт</a>
-    <a href="services.html">Сервисы</a>
+    <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Факт по заказу</a>
+    <a href="services.html">Сервисы и токены</a>
     <a href="index.html#formula">Формула</a>
   </nav>
   <div class="topbar-right">
@@ -70,6 +70,8 @@
       </dl>
     </div>
 
+    <div class="price-structure" id="priceStructure" role="group" aria-label="Структура цены" hidden></div>
+
     <div class="price-sliders" id="priceSliders">
       <div class="slider">
         <div class="slider-head">
@@ -99,7 +101,7 @@
   <nav class="hero-jump" aria-label="Перейти к разделам">
     <a href="#history">История и оплаты ↓</a>
     <a href="timer.html">Таймер →</a>
-    <a href="report.html">Отчёт по факту →</a>
+    <a href="report.html">Факт по заказу →</a>
     <a href="#formula">Как считается цена ↓</a>
   </nav>
 
@@ -195,7 +197,7 @@
               <input data-calc="1" class="input" id="revisionPrice" type="text" min="0" step="100" value="0" inputmode="decimal" autocomplete="off">
               <span class="unit">₽</span>
             </div>
-            <p class="help">Доплата за каждый круг сверх плана — попадёт в отчёт по факту.</p>
+            <p class="help">Доплата за каждый круг сверх плана — попадёт в «Факт по заказу».</p>
           </div>
         </div>
 
@@ -440,7 +442,7 @@
           <p class="fact-sync-text" id="factSyncText"></p>
           <div class="row-actions">
             <button class="btn btn-secondary btn-small" type="button" id="factSyncBtn">Перенести в расчёт</button>
-            <a class="btn btn-ghost btn-small" id="factSyncLink" href="report.html">Открыть отчёт →</a>
+            <a class="btn btn-ghost btn-small" id="factSyncLink" href="report.html">Открыть факт по заказу →</a>
           </div>
         </section>
 
@@ -495,7 +497,7 @@
       <button class="btn btn-ghost btn-small btn-danger" type="button" id="clearHistoryBtn">Очистить</button>
     </div>
     <p class="file-status" id="fileStatus">История хранится в этом браузере. Скачайте JSON, чтобы не потерять её при очистке кэша.</p>
-    <p class="history-help">В «Деталях» заказа — ваш комментарий, состав сметы и расходы, которые появились уже после её оформления. Они уменьшают фактический доход, но не меняют цену в смете. Когда работа выполнена, откройте <a href="report.html">отчёт по факту</a> — там фактическое время, траты и доли команды.</p>
+    <p class="history-help">В «Деталях» заказа — ваш комментарий, состав сметы и расходы, которые появились уже после её оформления. Они уменьшают фактический доход, но не меняют цену в смете. Когда работа выполнена, откройте <a href="report.html">«Факт по заказу»</a> — там фактическое время, траты и доли команды.</p>
 
     <div class="table-wrap">
       <table class="history-table">

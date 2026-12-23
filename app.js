@@ -565,6 +565,59 @@
       : 'Цена — работа, расходы, наценка, налог и простои. Налог уже включён в сумму для клиента.';
   }
 
+  function psPercent(part, total) {
+    if (!(part > 0) || !(total > 0)) return '0%';
+    var p = part / total * 100;
+    return (p < 10 ? p.toFixed(1) : p.toFixed(0)).replace('.', ',') + '%';
+  }
+
+  function renderPriceStructure(c) {
+    var root = el.priceStructure;
+    if (!root) return;
+    if (!(c.price > 0) || !isFinite(c.price)) {
+      root.hidden = true;
+      root.innerHTML = '';
+      return;
+    }
+    var rows = [
+      { key: 'work', name: 'Работа', value: Math.max(0, c.workTotal) },
+      { key: 'expenses', name: 'Расходы', value: Math.max(0, c.direct + c.orderShare) },
+      { key: 'markup', name: 'Наценка', value: Math.max(0, c.markupAmount) },
+      { key: 'tax', name: 'Налог', value: Math.max(0, c.taxAmount) },
+      { key: 'downtime', name: 'Простои', value: Math.max(0, c.gross - c.base) }
+    ];
+    var baseRowsTotal = 0;
+    rows.forEach(function (row) { baseRowsTotal += row.value; });
+    if (c.minApplied) rows.push({ key: 'minimum', name: 'Минимум', value: Math.max(0, c.price - baseRowsTotal) });
+    var total = 0;
+    rows.forEach(function (row) { total += row.value; });
+    if (!(total > 0)) { root.hidden = true; root.innerHTML = ''; return; }
+    // Округляем части методом наибольших остатков: их сумма должна совпасть
+    // с показанной ценой, иначе легенда отличается от итога на рубль.
+    var shown = rows.map(function (row) { return Math.max(0, Math.floor(row.value + 1e-7)); });
+    var shownTotal = shown.reduce(function (sum, value) { return sum + value; }, 0);
+    var remainder = Math.round(total) - shownTotal;
+    var order = rows.map(function (row, index) { return { index: index, fraction: row.value - shown[index] }; })
+      .sort(function (a, b) { return b.fraction - a.fraction; });
+    for (var i = 0; i < order.length && remainder > 0; i++) { shown[order[i].index]++; remainder--; }
+    for (var j = order.length - 1, left = -remainder; j >= 0 && left > 0; j--) {
+      if (shown[order[j].index] > 0) { shown[order[j].index]--; left--; }
+    }
+    var bar = '<div class="ps-bar" aria-hidden="true">' + rows.filter(function (row) { return row.value > 0.004; }).map(function (row) {
+      return '<span class="ps-seg ps-' + row.key + '" style="width:' + (row.value / total * 100).toFixed(2) + '%"></span>';
+    }).join('') + '</div>';
+    var legend = '<ul class="ps-legend">' + rows.map(function (row, index) {
+      return '<li class="ps-item ps-' + row.key + (row.value > 0.004 ? '' : ' is-zero') + '">' +
+        '<span class="ps-swatch" aria-hidden="true"></span>' +
+        '<span class="ps-name">' + row.name + '</span>' +
+        '<span class="ps-pct">' + psPercent(row.value, total) + '</span>' +
+        '<span class="ps-value">' + fmtMoney(shown[index]) + '</span>' +
+        '</li>';
+    }).join('') + '</ul>';
+    root.innerHTML = '<div class="ps-head"><span class="ps-title">Структура цены</span></div>' + bar + legend;
+    root.hidden = false;
+  }
+
   var formulaStepOpen = {};
 
   function formulaBtn(value, focus, label) {
@@ -884,6 +937,7 @@
     el.kpiIncome.style.color = c.income < 0 ? '#FCA5A5' : '';
 
     renderBreakdown(c);
+    renderPriceStructure(c);
     renderFormula(c);
 
     if (el.tasksLine) {
@@ -2975,9 +3029,9 @@
       var reportLink = document.createElement('a');
       reportLink.className = 'link-btn history-report-link';
       reportLink.href = 'report.html?record=' + encodeURIComponent(record.id);
-      reportLink.textContent = 'Отчёт по факту';
+      reportLink.textContent = 'Факт по заказу';
       reportLink.title = 'Фактическое время, траты и доли команды';
-      reportLink.setAttribute('aria-label', 'Открыть отчёт по факту: ' + (record.client || record.serviceLabel || 'заказ'));
+      reportLink.setAttribute('aria-label', 'Открыть «Факт по заказу»: ' + (record.client || record.serviceLabel || 'заказ'));
       meta.appendChild(reportLink);
       var versionsCount = Array.isArray(record.versions) ? record.versions.filter(function (v) { return v && v.id; }).length : 0;
       if (versionsCount) {
@@ -2995,7 +3049,7 @@
         var factBadge = document.createElement('span');
         factBadge.className = 'history-time-badge history-report-badge';
         factBadge.textContent = 'по отчёту';
-        factBadge.title = 'Часы, цена, доход и ₽/ч — из отчёта по факту';
+        factBadge.title = 'Часы, цена, доход и ₽/ч — из «Факта по заказу»';
         meta.appendChild(factBadge);
       }
       var timeBadge = document.createElement('span');
@@ -4286,7 +4340,7 @@
       'urgency', 'revisions', 'items', 'itemsEmpty', 'addToolBtn', 'addMoneyBtn', 'catalog', 'toolsList',
       'addToolDefBtn', 'tax', 'nonWorkingWeeks', 'downtimeLabel', 'downtimeUnit', 'downtimeReadout', 'downtimeHint', 'downtimeCalendar', 'downtimeWeeksBtn', 'downtimeDaysBtn', 'calendarLink', 'subsMonthly', 'equipment', 'ordersPerMonth', 'goalMonthly',
       'markup', 'minPrice', 'internDetails', 'internIncome', 'internHours', 'floorHint', 'priceValue',
-      'priceBadge', 'priceHint', 'kpiIncome', 'kpiRate', 'kpiOrders', 'detailsList', 'bdIncome', 'summaryHint', 'sumBadge',
+      'priceBadge', 'priceHint', 'priceStructure', 'kpiIncome', 'kpiRate', 'kpiOrders', 'detailsList', 'bdIncome', 'summaryHint', 'sumBadge',
       'tasksLine', 'saveBtn', 'offerBtn', 'copyBtn', 'scrollHistoryBtn', 'goalLine', 'goalSub', 'rateChip', 'floorNote', 'exportCsvBtn',
       'exportJsonBtn', 'importJsonBtn', 'importFile', 'connectFileBtn', 'clearHistoryBtn', 'fileStatus',
       'historyBody', 'historyEmpty', 'mobilePrice', 'mobileSaveBtn', 'toast', 'hoursRange', 'hoursInput', 'rateRange',
