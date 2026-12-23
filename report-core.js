@@ -223,6 +223,7 @@
       actualRevisions: nullableActual(raw.actualRevisions),
       revisionPrice: nullableActual(raw.revisionPrice),
       expenseItems: applyAutoPrices(normalizeExpenseItems(raw.expenseItems), tariffs),
+      taskStructure: Array.isArray(raw.taskStructure) ? JSON.parse(JSON.stringify(raw.taskStructure)) : null,
       tariffs: tariffs,
       team: normalizeTeam(raw.team),
       tasks: tasks,

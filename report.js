@@ -600,10 +600,12 @@ function persistNow() {
     var sharesObj = Core.shares(record);
     var title = record.client || record.serviceLabel || 'Заказ без названия';
     var subtitle = record.client && record.serviceLabel ? '<p class="project-service">' + esc(record.serviceLabel) + '</p>' : '';
+    var plannedPeople = ['Алиев Марат'].concat(Array.isArray(record.executors) ? record.executors : []);
     var projectHtml = '<article class="fact-node fact-node-project" data-node="project">' +
       '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Весь проект</p><h3>' + esc(title) + '</h3>' + subtitle + '</div>' +
       '<div class="node-plan"><span>План: ' + fmtHours(planned.hours) + ' · ' + fmtMoney(planned.price) + '</span><span class="plan-share">Цена заказа: ' + fmtMoney2(sharesObj.project) + '</span></div></header>' +
       '<div class="node-body">' +
+        '<p class="report-planned-executors">Исполнители по плану: ' + plannedPeople.map(esc).join(' · ') + '. Имена не влияют на выплаты.</p>' +
         actualFieldsHtml('project', null, null, report, false) +
         rollupHtml('project', null, tasks.length > 0) +
         teamBlockHtml(report.team, 'project', null, null) +
@@ -933,25 +935,18 @@ function updateComputedUI() {
     }
   }
   function persistRecordTasks(recordId, tasks) {
-    for (var i = 0; i < history.length; i++) {
-      if (String(history[i].id) === String(recordId)) {
-        history[i].tasks = tasks;
-        try {
-          var stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
-          var savedHistory = Array.isArray(stored.history) ? stored.history : [];
-          var target = savedHistory.find(function (item) { return String(item.id) === String(recordId); });
-          if (target) target.tasks = tasks;
-          stored.history = savedHistory;
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(stored));
-        } catch (err) { showToast('Не удалось сохранить историю: ' + (err.message || err)); }
-        return true;
-      }
-    }
-    return false;
+    if (!currentReport || !currentRecord || String(currentRecord.id) !== String(recordId)) return false;
+    currentReport.taskStructure = JSON.parse(JSON.stringify(tasks));
+    currentRecord.mode = 'project';
+    currentRecord.tasks = tasks;
+    return true;
   }
   function onAddTask() {
     if (!currentRecord || !currentReport) return;
     var tasks = Core.getProjectTasks(currentRecord);
+    if (currentRecord.mode !== 'project') {
+      tasks = [{ id: 'report-base-' + currentRecord.id, name: currentRecord.serviceLabel || 'Основная работа', hours: Math.max(0, Core.num(currentRecord.form && currentRecord.form.hours)), rate: Math.max(0, Core.num(currentRecord.form && currentRecord.form.rate)), subs: [], expenses: [] }];
+    }
     var totalHours = 0, totalWork = 0;
     tasks.forEach(function (t) { var p = Core.plannedTask(t); totalHours += Math.max(0, Core.num(p.hours)); totalWork += Math.max(0, Core.num(p.work)); });
     var avgRate = totalHours > 0 ? totalWork / totalHours : Math.max(0, Core.num(currentRecord.form ? currentRecord.form.rate : 0));
@@ -962,7 +957,7 @@ function updateComputedUI() {
     currentReport = Core.normalizeReport(currentReport, currentRecord);
     updateComputedUI(); persistNow();
     renderPage();
-    showToast('Задача добавлена — ставка как средняя по проекту.');
+    showToast('Задача добавлена в отчёт. Первоначальная смета не изменена.');
     var target = els.reportTree.querySelector('.fact-node-task[data-task-id="' + String(task.id).replace(/"/g, '\\"') + '"]');
     if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -1006,13 +1001,14 @@ function updateComputedUI() {
     }
     els.emptyState.hidden = true; els.reportRoot.hidden = false;
     var saved = reportsMap[currentRecord.id];
+    currentRecord = window.PricingVersions.withReportTasks(currentRecord, saved);
     currentReport = saved && typeof saved === 'object' ? Core.normalizeReport(saved, currentRecord) : Core.createDefaultReport(currentRecord);
     els.includeTeamToggle.checked = currentReport.teamPricingMode === 'client';
     updateRecordMeta(currentRecord);
     els.reportTree.innerHTML = buildTree(currentRecord, currentReport);
     renderTariffs();
     renderBottom();
-    if (els.addTaskBtn) els.addTaskBtn.hidden = !Core.getProjectTasks(currentRecord).length;
+    if (els.addTaskBtn) els.addTaskBtn.hidden = false;
     updateComputedUI();
     setStatus('Хранится в браузере');
   }
@@ -1301,7 +1297,22 @@ function updateComputedUI() {
   }
 
   function collect() {
-    ['reportStatus', 'reportToast', 'recordSelect', 'recordMeta', 'printBtn', 'emptyState', 'reportRoot', 'includeTeamToggle', 'includeTeamHint', 'totalExpensesValue', 'totalExpensesHint', 'remainingValue', 'remainingHint', 'actualHoursValue', 'actualHoursHint', 'actualRevisionsValue', 'actualRevisionsHint', 'clientPriceValue', 'clientPriceHint', 'netIncomeValue', 'netIncomeHint', 'revisionPriceInput', 'revisionPriceHint', 'tariffsSection', 'tariffList', 'tariffsAddBtn', 'tariffsHint', 'addTaskBtn', 'teamDebtValue', 'teamDebtHint', 'teamSummaryTotal', 'teamPeople', 'teamEmpty', 'teamOverWarning', 'reportTree', 'taskSummary', 'taskSummaryBody', 'taskSummaryFoot', 'generalExpenses', 'peopleDb', 'peopleDbCount', 'peopleDbList', 'peopleDbEmpty', 'peopleDbMessage', 'peopleAddForm', 'peopleAddInput', 'peopleAddBtn', 'peopleSuggest'].forEach(function (id) { els[id] = byId(id); });
+    ['reportStatus', 'reportToast', 'recordSelect', 'recordMeta', 'printBtn', 'emptyState', 'reportRoot', 'includeTeamToggle', 'includeTeamHint', 'totalExpensesValue', 'totalExpensesHint', 'remainingValue', 'remainingHint', 'actualHoursValue', 'actualHoursHint', 'actualRevisionsValue', 'actualRevisionsHint', 'clientPriceValue', 'clientPriceHint', 'netIncomeValue', 'netIncomeHint', 'revisionPriceInput', 'revisionPriceHint', 'tariffsSection', 'tariffList', 'tariffsAddBtn', 'tariffsHint', 'addTaskBtn', 'createActualVersionBtn', 'teamDebtValue', 'teamDebtHint', 'teamSummaryTotal', 'teamPeople', 'teamEmpty', 'teamOverWarning', 'reportTree', 'taskSummary', 'taskSummaryBody', 'taskSummaryFoot', 'generalExpenses', 'peopleDb', 'peopleDbCount', 'peopleDbList', 'peopleDbEmpty', 'peopleDbMessage', 'peopleAddForm', 'peopleAddInput', 'peopleAddBtn', 'peopleSuggest'].forEach(function (id) { els[id] = byId(id); });
+  }
+  function createActualVersion() {
+    if (!currentRecord || !currentReport) return;
+    flushSave();
+    try {
+      var stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || '{}');
+      var record = (stored.history || []).find(function (r) { return String(r.id) === String(selectedId); });
+      if (!record) { showToast('Заказ не найден в истории'); return; }
+      var result = window.PricingVersions.reportDraft(record, currentReport, Core);
+      var version = { id: window.PricingVersions.id(), name: 'По факту', kind: 'actual', createdAt: Date.now(), snapshot: result.snapshot, warnings: result.warnings };
+      if (!Array.isArray(record.versions)) record.versions = [];
+      record.versions.push(version);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(stored));
+      window.location.href = 'index.html?record=' + encodeURIComponent(record.id) + '&version=' + encodeURIComponent(version.id);
+    } catch (e) { showToast('Не удалось сохранить версию: ' + (e.message || e)); }
   }
   function bind() {
     els.recordSelect.addEventListener('change', function () {
@@ -1337,6 +1348,7 @@ function updateComputedUI() {
       els.revisionPriceInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); commitRevisionPrice(true); } });
     }
     if (els.addTaskBtn) els.addTaskBtn.addEventListener('click', onAddTask);
+    if (els.createActualVersionBtn) els.createActualVersionBtn.addEventListener('click', createActualVersion);
     els.peopleSuggest.addEventListener('mousedown', function (e) {
       if (e.target.closest && e.target.closest('[role="option"]')) e.preventDefault();
     });
@@ -1357,6 +1369,7 @@ function updateComputedUI() {
       if (e.key === HISTORY_KEY) {
         history = readHistory();
         var updatedRecord = history.find(function (r) { return String(r.id) === String(selectedId); });
+        if (updatedRecord) updatedRecord = window.PricingVersions.withReportTasks(updatedRecord, currentReport);
         if (saveTimer && updatedRecord) { currentRecord = updatedRecord; updateComputedUI(); flushSave(); }
         if (selectedId && !history.some(function (r) { return String(r.id) === String(selectedId); })) selectedId = '';
         renderPage();

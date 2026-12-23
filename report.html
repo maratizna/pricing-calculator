@@ -6,11 +6,12 @@
 <title>Отчёт по факту — Калькулятор цен</title>
 <meta name="description" content="Отчёт после работы: фактические расходы по строкам и время по проекту, задачам и подзадачам, правки и итерации, план против факта и расчёт с командой.">
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="report.css?v=20261223-report2">
-<script src="report-core.js?v=20261223-templates1" defer></script>
+<link rel="stylesheet" href="report.css?v=20261223-versions1">
+<script src="report-core.js?v=20261223-versions1" defer></script>
+<script src="order-versions.js?v=20261223-versions1" defer></script>
 <script src="people-core.js" defer></script>
 <script src="templates-core.js?v=20261223-templates1" defer></script>
-<script src="report.js?v=20261223-templates1" defer></script>
+<script src="report.js?v=20261223-versions1" defer></script>
 </head>
 <body class="report-page">
 
@@ -178,8 +179,9 @@
     <div id="generalExpenses"></div>
 
     <div class="report-bottom no-print">
-      <button class="btn btn-secondary" id="addTaskBtn" type="button">+ Задача в смету</button>
-      <p class="report-bottom-note">Задача добавится в сохранённый расчёт заказа и появится в отчёте: часы 0, ставка — как в среднем по смете. Общие расходы добавляются в блоке выше.</p>
+      <button class="btn btn-secondary" id="addTaskBtn" type="button">+ Задача по факту</button>
+      <button class="btn btn-primary" id="createActualVersionBtn" type="button">Создать версию «По факту» и открыть в расчёте</button>
+      <p class="report-bottom-note">Задачи и расходы отчёта не меняют первоначальную смету. Создайте версию «По факту», чтобы перенести их в расчёт.</p>
     </div>
 
     <footer class="report-footnote">Отчёт хранится в этом браузере. История показывает данные отчёта, а исходная смета сохраняется для сравнения. Создайте резервную копию JSON на странице расчёта.</footer>

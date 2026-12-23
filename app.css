@@ -173,6 +173,11 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 .template-picker label { width: 100%; margin: 0; }
 .template-picker .select { max-width: 320px; flex: 1 1 220px; }
 .template-picker a { color: var(--accent); font-size: 13px; }
+.version-actions, .executor-add { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.version-actions .input, .executor-add .input { flex: 1 1 200px; min-width: 0; }
+.executor-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.executor-chip { display: inline-flex; align-items: center; gap: 7px; background: var(--accent-soft); color: var(--accent-strong); border: 1px solid var(--accent-line); border-radius: 99px; padding: 5px 10px; font-size: 13px; }
+.executor-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 17px; line-height: 1; padding: 0; }
 
 .price-kpis {
   display: grid;

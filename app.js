@@ -28,6 +28,7 @@
     tasks: [],
     subs: [],
     items: [],
+    executors: [],
     tools: TOOL_DEFAULTS.map(function (t) { return { id: t.id, name: t.name, tokens: t.tokens, tokenPrice: t.tokenPrice }; }),
     ui: { collapsed: {} },
     history: []
@@ -2453,20 +2454,9 @@
     normalizePayment(record);
   }
 
-  function saveRecord() {
-    var c = compute();
-    if (c.totalHours <= 0 && c.direct <= 0) {
-      toast('Сначала укажите время или расходы');
-      return;
-    }
+  function currentRecordFromForm(c, existing) {
     var project = isProject() && state.tasks.length > 0;
-    var existing = null, idx = -1;
-    if (state.sourceRecordId) {
-      for (var i = 0; i < state.history.length; i++) {
-        if (state.history[i].id === state.sourceRecordId) { existing = state.history[i]; idx = i; break; }
-      }
-    }
-    var record = {
+    return {
       id: existing ? existing.id : uid(),
       createdAt: existing ? existing.createdAt : Date.now(),
       service: state.form.service,
@@ -2484,15 +2474,35 @@
       note: String(state.form.orderNote || ''),
       extraExpenses: [],
       form: Object.assign({}, state.form),
-      items: state.items.map(function (it) { return Object.assign({}, it); })
+      items: state.items.map(function (it) { return Object.assign({}, it); }),
+      executors: state.executors.slice()
     };
+  }
+  function saveRecord() {
+    var c = compute();
+    if (c.totalHours <= 0 && c.direct <= 0) { toast('Сначала укажите время или расходы'); return; }
+    var existing = null, idx = -1;
+    if (state.sourceRecordId) {
+      for (var i = 0; i < state.history.length; i++) {
+        if (state.history[i].id === state.sourceRecordId) { existing = state.history[i]; idx = i; break; }
+      }
+    }
+    var record = currentRecordFromForm(c, existing);
     if (existing) {
+      if (state.sourceVersionId) {
+        var version = (existing.versions || []).find(function (v) { return v.id === state.sourceVersionId; });
+        if (!version) { toast('Версия не найдена — выберите заказ заново'); return; }
+        version.snapshot = window.PricingVersions.snapshot(record); version.updatedAt = Date.now();
+        state.history[idx] = existing;
+        renderHistory(); updateFactSync(); persist(); toast('Версия обновлена; первоначальная смета сохранена'); return;
+      }
       // Загруженный расчёт перезаписывает свою запись: ссылка на отчёт и оплаты остаются.
       record.paymentStatus = existing.paymentStatus;
       record.paidAmount = existing.paidAmount;
       record.paidAt = existing.paidAt;
       record.extraExpenses = existing.extraExpenses || [];
       record.reportFacts = existing.reportFacts;
+      record.versions = existing.versions || [];
       refreshRecordFacts(record);
       state.history[idx] = record;
       toast('Расчёт обновлён в истории — тот же заказ');
@@ -2510,24 +2520,29 @@
     persist();
   }
 
-  function loadRecord(record) {
+  function loadRecord(record, versionId) {
     if (!record) return;
     state.sourceRecordId = record.id;
-    state.form = Object.assign(defaultForm(), record.form || {});
+    var version = versionId && (record.versions || []).find(function (v) { return v.id === versionId; });
+    state.sourceVersionId = version ? version.id : null;
+    var selected = version ? Object.assign({}, record, version.snapshot || {}) : record;
+    state.form = Object.assign(defaultForm(), selected.form || {});
     // Комментарий мог быть дополнен в истории уже после сохранения снимка формы.
-    if (typeof record.note === 'string') state.form.orderNote = record.note;
+    if (typeof selected.note === 'string') state.form.orderNote = selected.note;
     if (!SERVICES[state.form.service]) state.form.service = 'video';
-    state.mode = record.mode === 'project' ? 'project' : 'order';
-    state.tasks = Array.isArray(record.tasks) ? record.tasks.map(normalizeTask).filter(Boolean) : [];
-    if (Array.isArray(record.subs)) {
-      state.subs = record.subs.map(normalizeSubscription).filter(Boolean);
-    } else if (num(record.form && record.form.subsMonthly) > 0) {
-      state.subs = [{ id: uid(), name: 'Подписки', price: Math.max(0, num(record.form.subsMonthly)) }];
+    state.mode = selected.mode === 'project' ? 'project' : 'order';
+    state.tasks = Array.isArray(selected.tasks) ? selected.tasks.map(normalizeTask).filter(Boolean) : [];
+    if (Array.isArray(selected.subs)) {
+      state.subs = selected.subs.map(normalizeSubscription).filter(Boolean);
+    } else if (num(selected.form && selected.form.subsMonthly) > 0) {
+      state.subs = [{ id: uid(), name: 'Подписки', price: Math.max(0, num(selected.form.subsMonthly)) }];
     } else {
       state.subs = [];
     }
     openTasks = {};
-    state.items = Array.isArray(record.items) ? record.items.map(normalizeItem).filter(Boolean) : [];
+    state.items = Array.isArray(selected.items) ? selected.items.map(normalizeItem).filter(Boolean) : [];
+    state.executors = Array.isArray(selected.executors) ? selected.executors.slice() : [];
+    renderExecutors();
     applyModeToUI();
     renderForm();
     renderTasks();
@@ -2538,14 +2553,14 @@
     updateFactSync();
     renderOrderPicker();
     if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
-    toast('Расчёт загружен в форму');
+    toast(version ? 'Открыта версия: ' + version.name : 'Открыта первоначальная смета');
   }
 
   function refreshRecordFacts(record) {
     if (!window.PricingReportCore) return;
     var saved = readReportsStore()[record.id];
     if (!saved) return;
-    var fact = window.PricingReportCore.computeReport(record, saved);
+    var fact = window.PricingReportCore.computeReport(window.PricingVersions.withReportTasks(record, saved), saved);
     record.reportFacts = { updatedAt: saved.updatedAt || Date.now(), hours: fact.hasHoursData ? fact.actualHours : null,
       expenses: fact.hasDirectData ? fact.directExpenses : null, revisions: fact.hasRevisionsData ? fact.actualRevisions : null,
       revisionPrice: fact.revisionRate, clientPrice: fact.clientPrice, netIncome: fact.hasNetData ? fact.netIncome : null };
@@ -2570,16 +2585,18 @@
     if (facts.hours != null) parts.push('часы: план ' + fmtNum(savedOrder.totalHours) + ', факт ' + fmtNum(facts.hours) + ' ч (' + difference(facts.hours, savedOrder.totalHours, fmtHours) + ')');
     if (facts.expenses != null && window.PricingReportCore) { var direct = window.PricingReportCore.plannedSummary(savedOrder).direct; parts.push('расходы: план ' + fmtMoney(direct) + ', факт ' + fmtMoney(facts.expenses) + ' (' + difference(facts.expenses, direct, fmtMoney) + ')'); }
     if (facts.revisions != null) parts.push('правки: план ' + fmtNum(savedOrder.revisions != null ? savedOrder.revisions : savedOrder.form && savedOrder.form.revisions) + ', факт ' + fmtNum(facts.revisions));
-    var text = 'В отчёте: ' + parts.join(' · ') + '.';
+    var text = 'Сравнение с первоначальной сметой: ' + parts.join(' · ') + '.';
     if (facts.clientPrice != null) text += ' Клиенту: план ' + fmtMoney(savedOrder.price) + ', факт ' + fmtMoney(facts.clientPrice) + '.';
     if (facts.netIncome != null) text += ' На руки: план ' + fmtMoney(savedOrder.income) + ', факт ' + fmtMoney(facts.netIncome) + ' (' + difference(facts.netIncome, savedOrder.income, fmtMoney) + ').';
     el.factSyncText.textContent = text;
+    el.factSyncBtn.hidden = !state.sourceVersionId;
     el.factSyncLink.href = 'report.html?record=' + encodeURIComponent(state.sourceRecordId);
     el.factSyncCard.hidden = false;
   }
 
   function applyFactSync() {
     if (!state.sourceRecordId) return;
+    if (!state.sourceVersionId) { toast('Сначала создайте отдельную версию расчёта'); return; }
     var record = null;
     for (var i = 0; i < state.history.length; i++) {
       if (state.history[i].id === state.sourceRecordId) { record = state.history[i]; break; }
@@ -3571,7 +3588,7 @@
   }
 
   function persist() {
-    var payload = { form: state.form, mode: state.mode, tasks: state.tasks, subs: state.subs, items: state.items, tools: state.tools, ui: state.ui, history: state.history, sourceRecordId: state.sourceRecordId || null };
+    var payload = { form: state.form, mode: state.mode, tasks: state.tasks, subs: state.subs, items: state.items, tools: state.tools, executors: state.executors, ui: state.ui, history: state.history, sourceRecordId: state.sourceRecordId || null, sourceVersionId: state.sourceVersionId || null };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       el.saveStatus.textContent = 'Черновик сохранён';
@@ -3613,8 +3630,10 @@
       }
       if (Array.isArray(data.tools) && data.tools.length) state.tools = data.tools.map(normalizeTool);
       if (Array.isArray(data.items)) state.items = data.items.map(normalizeItem).filter(Boolean);
+      if (Array.isArray(data.executors)) state.executors = data.executors.filter(function (name) { return typeof name === 'string'; });
       if (Array.isArray(data.history)) state.history = data.history.filter(Boolean).map(normalizeRecord).filter(Boolean).slice(0, MAX_HISTORY);
       if (data.sourceRecordId && state.history.some(function (r) { return r.id === data.sourceRecordId; })) state.sourceRecordId = data.sourceRecordId;
+      if (state.sourceRecordId && data.sourceVersionId) state.sourceVersionId = data.sourceVersionId;
     } catch (e) {
       console.warn('Не удалось прочитать черновик', e);
     }
@@ -3625,6 +3644,7 @@
     all.forEach(function (record) {
       if (!record || typeof record !== 'object') return;
       if (!record.id) record.id = uid();
+      if (map[record.id]) record.versions = window.PricingVersions.mergeLists(map[record.id].versions, record.versions);
       map[record.id] = normalizeRecord(record);
     });
     return Object.keys(map).map(function (key) { return map[key]; }).sort(function (a, b) {
@@ -3805,9 +3825,53 @@
     });
     el.orderPicker.value = selected;
     if (selected && !el.orderPicker.value) { state.sourceRecordId = null; selected = ''; }
-    el.orderPickerHint.textContent = selected ? 'Изменения сохранятся в выбранный заказ. Его отчёт и оплаты сохраняются.' : 'Новый расчёт ещё не привязан к заказу.';
-    el.saveBtn.textContent = selected ? 'Обновить заказ в истории' : 'Сохранить в историю';
+    var record = state.history.find(function (r) { return r.id === selected; });
+    el.orderVersions.hidden = !record;
+    el.versionPicker.replaceChildren(new Option('Первоначальная смета', ''));
+    (record && Array.isArray(record.versions) ? record.versions : []).forEach(function (version) { if (version && version.id) el.versionPicker.add(new Option((version.name || 'Версия') + (version.createdAt ? ' · ' + new Date(version.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''), version.id)); });
+    el.versionPicker.value = state.sourceVersionId || '';
+    if (state.sourceVersionId && !el.versionPicker.value) state.sourceVersionId = null;
+    var version = record && (record.versions || []).find(function (v) { return v.id === state.sourceVersionId; });
+    el.versionHint.textContent = version ? ((version.kind === 'actual' ? 'Версия по данным отчёта. Цена пересчитана по полям этой версии; исходная цена клиента остаётся в первоначальной смете. ' : 'Изменения сохраняются только в этой версии. ') + (version.warnings || []).join(' ')) : 'Первоначальная смета — основа для отчёта и оплаты.';
+    el.orderPickerHint.textContent = selected ? 'Версии относятся к одному заказу; отчёт и оплаты общие.' : 'Новый расчёт ещё не привязан к заказу.';
+    el.saveBtn.textContent = selected ? (state.sourceVersionId ? 'Обновить эту версию' : 'Обновить первоначальную смету') : 'Сохранить в историю';
     el.mobileSaveBtn.textContent = selected ? 'Обновить' : 'Сохранить';
+  }
+
+  function renderExecutors() {
+    if (!el.executorList) return;
+    el.executorList.replaceChildren();
+    var self = document.createElement('span'); self.className = 'executor-chip'; self.textContent = 'Алиев Марат · ответственный'; el.executorList.appendChild(self);
+    state.executors.forEach(function (name, index) {
+      var chip = document.createElement('span'); chip.className = 'executor-chip'; chip.appendChild(document.createTextNode(name));
+      var remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Убрать исполнителя ' + name); remove.dataset.executorIndex = String(index); chip.appendChild(remove); el.executorList.appendChild(chip);
+    });
+    el.executorCount.textContent = 'Всего исполнителей: ' + (state.executors.length + 1) + ', включая вас.';
+    var people = window.PricingPeopleCore ? window.PricingPeopleCore.read(localStorage) : { people: [] };
+    el.executorPeople.replaceChildren(); people.people.forEach(function (person) { el.executorPeople.appendChild(new Option(person.name, person.name)); });
+  }
+  function addExecutors() {
+    var people = window.PricingPeopleCore, store = people && people.read(localStorage), added = 0;
+    el.executorInput.value.split(/[,;\n]+/).forEach(function (part) {
+      var name = part.trim().replace(/\s+/g, ' '); if (!name) return;
+      var key = name.toLocaleLowerCase('ru-RU');
+      if (key === 'марат' || key === 'алиев марат' || key === 'марат алиев') return;
+      if (state.executors.some(function (old) { return old.toLocaleLowerCase('ru-RU') === key; })) return;
+      state.executors.push(name.slice(0, 160)); added++;
+      if (people) people.remember(store, name, { context: 'Исполнитель заказа' });
+    });
+    if (people && added) people.write(localStorage, store);
+    el.executorInput.value = ''; renderExecutors(); scheduleSave();
+    toast(added ? 'Исполнители добавлены' : 'Укажите имя исполнителя');
+  }
+  function createVersion() {
+    var record = state.history.find(function (r) { return r.id === state.sourceRecordId; });
+    if (!record) { toast('Сначала сохраните заказ в историю'); return; }
+    if (!Array.isArray(record.versions)) record.versions = [];
+    var name = el.versionName.value.trim().slice(0, 100) || 'Версия ' + (record.versions.length + 2);
+    var version = { id: window.PricingVersions.id(), name: name, kind: 'plan', createdAt: Date.now(), snapshot: window.PricingVersions.snapshot(currentRecordFromForm(compute(), record)) };
+    record.versions.push(version); state.sourceVersionId = version.id; el.versionName.value = '';
+    renderOrderPicker(); persist(); toast('Версия создана; первоначальная смета сохранена');
   }
 
   function renderTemplatePickers() {
@@ -3862,12 +3926,23 @@
   function bindButtons() {
     el.orderPicker.addEventListener('change', function () {
       var id = el.orderPicker.value;
-      if (!id) { state.sourceRecordId = null; renderOrderPicker(); updateFactSync(); scheduleSave(); return; }
+      if (!id) { state.sourceRecordId = null; state.sourceVersionId = null; renderOrderPicker(); updateFactSync(); scheduleSave(); return; }
       var record = state.history.find(function (r) { return r.id === id; });
       if (!record) { renderOrderPicker(); return; }
       if (!window.confirm('Открыть этот заказ? Текущие поля расчёта будут заменены.')) { renderOrderPicker(); return; }
       loadRecord(record); renderOrderPicker();
     });
+    el.versionPicker.addEventListener('change', function () {
+      var record = state.history.find(function (r) { return r.id === state.sourceRecordId; });
+      if (!record) return;
+      var version = el.versionPicker.value;
+      if (!window.confirm('Открыть другую версию? Текущие несохранённые поля будут заменены.')) { renderOrderPicker(); return; }
+      loadRecord(record, version);
+    });
+    el.createVersionBtn.addEventListener('click', createVersion);
+    el.addExecutorBtn.addEventListener('click', addExecutors);
+    el.executorInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); addExecutors(); } });
+    el.executorList.addEventListener('click', function (event) { var button = event.target.closest('[data-executor-index]'); if (!button) return; state.executors.splice(Number(button.dataset.executorIndex), 1); renderExecutors(); scheduleSave(); });
     el.saveServiceTemplate.addEventListener('click', saveServiceTemplate);
     el.serviceTemplate.addEventListener('change', function () { if (el.serviceTemplate.value) applyServiceTemplate(el.serviceTemplate.value); });
     el.expenseTemplate.addEventListener('change', function () { if (el.expenseTemplate.value) addExpenseFromTemplate(el.expenseTemplate.value); });
@@ -3890,16 +3965,19 @@
       if (!window.confirm('Сбросить форму? История заказов останется.')) return;
       state.form = defaultForm();
       state.sourceRecordId = null;
+      state.sourceVersionId = null;
       state.mode = 'order';
       state.tasks = [];
       state.subs = [];
       state.items = [];
+      state.executors = [];
       openTasks = {};
       applyModeToUI();
       renderForm();
       renderTasks();
       renderSubs();
       renderItems();
+      renderExecutors();
       recalc();
       updateFactSync();
       renderOrderPicker();
@@ -4135,7 +4213,7 @@
       'historyBody', 'historyEmpty', 'mobilePrice', 'mobileSaveBtn', 'toast', 'hoursRange', 'hoursInput', 'rateRange',
       'rateInput', 'sliderNote', 'priceSliders', 'modeSwitch', 'tasksCard', 'tasksList', 'tasksEmpty', 'tasksTotal',
       'addTaskBtn', 'heroTasks', 'subsList', 'subsEmpty', 'subsTotal', 'addSubBtn', 'history',
-      'factSyncCard', 'factSyncText', 'factSyncBtn', 'factSyncLink', 'orderPicker', 'orderPickerHint', 'serviceTemplate', 'serviceTemplateName', 'saveServiceTemplate', 'expenseTemplate', 'subscriptionTemplate',
+      'factSyncCard', 'factSyncText', 'factSyncBtn', 'factSyncLink', 'orderPicker', 'orderPickerHint', 'orderVersions', 'versionPicker', 'versionHint', 'versionName', 'createVersionBtn', 'executorInput', 'executorPeople', 'addExecutorBtn', 'executorList', 'executorCount', 'serviceTemplate', 'serviceTemplateName', 'saveServiceTemplate', 'expenseTemplate', 'subscriptionTemplate',
       'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
       'monthCount', 'monthBar', 'monthNote', 'formulaSteps', 'formulaMaster', 'formulaMode', 'formulaCost',
       'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn'];
@@ -4178,6 +4256,12 @@
     renderHistory();
     renderTemplatePickers();
     updateFactSync();
+    renderExecutors();
+    try {
+      var params = new URLSearchParams(window.location.search), requested = params.get('record'), version = params.get('version');
+      var selectedRecord = requested && state.history.find(function (r) { return String(r.id) === requested; });
+      if (selectedRecord) { loadRecord(selectedRecord, version); window.history.replaceState(null, '', window.location.pathname + window.location.hash); }
+    } catch (e) { console.warn('Не удалось открыть версию', e); }
     recalc();
     initFile();
     document.documentElement.setAttribute('data-app-ready', '1');

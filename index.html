@@ -6,12 +6,13 @@
 <title>Калькулятор цен — подработки и услуги</title>
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="app.css?v=20261223-templates1">
+<link rel="stylesheet" href="app.css?v=20261223-versions1">
 <script src="calendar-data.js" defer></script>
 <script src="people-core.js" defer></script>
-<script src="report-core.js?v=20261223-templates1" defer></script>
+<script src="report-core.js?v=20261223-versions1" defer></script>
+<script src="order-versions.js?v=20261223-versions1" defer></script>
 <script src="templates-core.js?v=20261223-templates1" defer></script>
-<script src="app.js?v=20261223-templates1" defer></script>
+<script src="app.js?v=20261223-versions1" defer></script>
 </head>
 <body>
 
@@ -110,6 +111,7 @@
         <label for="orderPicker">Заказ из истории</label>
         <select class="select" id="orderPicker"><option value="">Новый расчёт</option></select>
         <p class="help" id="orderPickerHint">Новый расчёт ещё не привязан к заказу.</p>
+        <div id="orderVersions" hidden><label for="versionPicker">Версия расчёта</label><select class="select" id="versionPicker"><option value="">Первоначальная смета</option></select><p class="help" id="versionHint">Каждая версия сохраняется отдельно.</p><div class="version-actions"><input class="input" id="versionName" type="text" maxlength="100" placeholder="Название новой версии (необязательно)" aria-label="Название новой версии"><button class="btn btn-ghost btn-small" type="button" id="createVersionBtn">Создать версию</button></div></div>
       </section>
       <section class="card" data-card="service">
         <header class="card-head">
@@ -143,6 +145,7 @@
             <label for="orderNote">Комментарий к заказу <span class="label-hint">виден только вам</span></label>
             <textarea class="input textarea order-note" id="orderNote" rows="2" maxlength="3000" placeholder="Например: клиент просит тёмный вариант, макет нужен к пятнице. В смету и ссылку для клиента не попадёт."></textarea>
           </div>
+          <div class="field field--wide"><label for="executorInput">Исполнители</label><p class="help">Вы — Алиев Марат — ответственный. Добавьте остальных по имени или через запятую; на цену это не влияет.</p><div class="executor-add"><input class="input" id="executorInput" type="text" list="executorPeople" placeholder="Например, Света, Анна" autocomplete="off"><datalist id="executorPeople"></datalist><button class="btn btn-ghost btn-small" id="addExecutorBtn" type="button">+ Добавить</button></div><div class="executor-list" id="executorList"></div><p class="help" id="executorCount"></p></div>
           <div class="field">
             <label for="hours">Время работы</label>
             <div class="input-wrap">
