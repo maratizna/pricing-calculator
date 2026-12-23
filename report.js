@@ -390,7 +390,20 @@ function persistNow() {
     else if (field === 'expenses') node.actualExpenses = value;
     else if (field === 'revisions') node.actualRevisions = value;
   }
+  function setTaskCost(taskId, value) {
+    if (!currentRecord || !currentReport) return false;
+    var task = Core.getProjectTasks(currentRecord).find(function (item) { return String(item.id) === String(taskId); });
+    if (!task) return false;
+    if (value === null || value === undefined) delete task.reportCost;
+    else task.reportCost = Math.max(0, Core.num(value));
+    persistRecordTasks(currentRecord.id, currentRecord.tasks);
+    return true;
+  }
   function applyCalcToState(input, result) {
+    if (input.hasAttribute('data-task-cost')) {
+      setTaskCost(input.getAttribute('data-task-id'), Math.max(0, Core.num(result)));
+      return;
+    }
     if (input.hasAttribute('data-tariff-field')) {
       var row = input.closest('[data-tariff-id]'); if (!row) return;
       var tariff = findTariff(row.getAttribute('data-tariff-id')); if (!tariff) return;
@@ -615,7 +628,7 @@ function persistNow() {
   function subtaskHtml(t, s, rs, share) {
     rs = rs || { team: [], expenseItems: [] };
     return '<div class="fact-sub" data-node="sub" data-task-id="' + esc(t.id) + '" data-sub-id="' + esc(s.id) + '">' +
-      '<header class="sub-head"><div class="sub-title"><div class="node-title-line"><h4>' + esc(s.name || 'Подзадача') + '</h4>' + commentButtonHtml(rs) + '</div><p>' + esc(subPlanText(s)) + '</p></div><div class="sub-head-side">' + subKindLabel(rs.kind) + '<span class="plan-share">Доля: ' + fmtMoney2(share) + '</span></div></header>' +
+      '<header class="sub-head"><div class="sub-title"><div class="node-title-line"><h4>' + esc(s.name || 'Подзадача') + '</h4>' + commentButtonHtml(rs) + '</div><p>' + esc(subPlanText(s)) + '</p></div><div class="sub-head-side">' + subKindLabel(rs.kind) + '<span class="plan-share" data-sub-share data-task-id="' + esc(t.id) + '" data-sub-id="' + esc(s.id) + '">Доля: ' + fmtMoney2(share) + '</span></div></header>' +
       commentFieldHtml(rs, 'sub') +
       '<details class="report-name-details"><summary>Переименовать</summary><label class="report-name-field">Название подзадачи<input class="input" data-record-name="sub" value="' + esc(s.name || '') + '" maxlength="200" autocomplete="off"></label></details>' +
       '<details class="sub-extra-details"><summary>Что сделано · тип · ответственный</summary>' + subExtraHtml(t, s, rs) + '</details>' +
@@ -623,6 +636,13 @@ function persistNow() {
       expenseBlockHtml('sub', t.id, s.id, rs) +
       teamDetailsHtml(rs.team, 'sub', t.id, s.id) +
     '</div>';
+  }
+  function taskCostFieldHtml(t, share) {
+    var manual = Core.taskCostOverride(t) !== null;
+    return '<label class="task-cost-field" title="Стоимость задачи для клиента. По умолчанию — доля из сметы. Очистите поле, чтобы вернуть долю.">' +
+      '<span class="task-cost-label">Стоимость задачи</span>' +
+      '<span class="input-unit"><input class="input calc-input task-cost-input' + (manual ? ' is-overridden' : '') + '" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="taskCost" data-task-cost data-task-id="' + esc(t.id) + '" value="' + esc(plainNum(Math.max(0, Core.num(share)))) + '" placeholder="0" aria-label="Стоимость задачи для клиента"><span class="unit" aria-hidden="true">₽</span></span>' +
+    '</label>';
   }
   function taskHtml(t, index, rt, p, share, sharesObj, report) {
     var subs = Array.isArray(t.subs) ? t.subs : [];
@@ -634,7 +654,7 @@ function persistNow() {
     var collapsed = rt.collapsed;
     return '<article class="fact-node fact-node-task' + (collapsed ? ' is-collapsed' : '') + '" data-node="task" data-task-id="' + esc(t.id) + '">' +
       '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Задача ' + String(index + 1).padStart(2, '0') + '</p><div class="node-title-line"><h3>' + esc(t.name || 'Задача без названия') + '</h3>' + commentButtonHtml(rt) + '</div></div>' +
-      '<div class="node-plan"><span>' + esc(taskPlanText(t, p)) + '</span><span class="plan-share">Доля: ' + fmtMoney2(share) + '</span></div>' +
+      '<div class="node-plan"><span>' + esc(taskPlanText(t, p)) + '</span>' + taskCostFieldHtml(t, share) + '</div>' +
       '<button class="icon-btn node-collapse" type="button" data-action="toggle-task" data-task-id="' + esc(t.id) + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-label="' + (collapsed ? 'Развернуть задачу' : 'Свернуть задачу') + '"><span class="node-chevron" aria-hidden="true"></span></button>' +
       '</header>' +
       '<div class="node-body">' +
@@ -658,7 +678,7 @@ function persistNow() {
     var plannedPeople = ['Алиев Марат'].concat(Array.isArray(record.executors) ? record.executors : []);
     var projectHtml = '<article class="fact-node fact-node-project" data-node="project">' +
       '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Весь проект</p><h3>' + esc(title) + '</h3>' + subtitle + '</div>' +
-      '<div class="node-plan"><span>План: ' + fmtHours(planned.hours) + ' · ' + fmtMoney(planned.price) + '</span><span class="plan-share">Цена заказа: ' + fmtMoney2(sharesObj.project) + '</span></div></header>' +
+      '<div class="node-plan"><span>План: ' + fmtHours(planned.hours) + ' · ' + fmtMoney(planned.price) + '</span><span class="plan-share" data-project-share>Цена заказа: ' + fmtMoney2(sharesObj.project) + '</span></div></header>' +
       '<div class="node-body">' +
         '<p class="report-planned-executors">Исполнители по плану: ' + plannedPeople.map(esc).join(' · ') + '. Имена не влияют на выплаты.</p>' +
         actualFieldsHtml('project', null, null, report, false) +
@@ -845,6 +865,24 @@ function persistNow() {
       if (warn) { warn.hidden = over <= 0.0001; warn.textContent = over > 0.0001 ? 'Сумма долей на этом уровне — ' + fmtNum(100 + over) + '%. Это больше 100%: уменьшите проценты.' : ''; }
     });
   }
+function updateShareControls(core) {
+  all('[data-project-share]').forEach(function (el) { el.textContent = 'Цена заказа: ' + fmtMoney2(core.shares.project); });
+  all('[data-sub-share]').forEach(function (el) {
+    var tid = el.getAttribute('data-task-id'), sid = el.getAttribute('data-sub-id');
+    var amount = core.shares.subs && core.shares.subs[tid] ? core.shares.subs[tid][sid] || 0 : 0;
+    el.textContent = 'Доля: ' + fmtMoney2(amount);
+  });
+  var tasks = Core.getProjectTasks(currentRecord);
+  all('input[data-task-cost]').forEach(function (input) {
+    var tid = input.getAttribute('data-task-id');
+    var task = null;
+    for (var i = 0; i < tasks.length; i++) if (String(tasks[i].id) === String(tid)) { task = tasks[i]; break; }
+    var manual = Core.taskCostOverride(task) !== null;
+    if (document.activeElement !== input) input.value = plainNum(Core.num(core.shares.tasks[tid] || 0));
+    input.classList.toggle('is-overridden', manual);
+    input.title = manual ? 'Стоимость задачи задана вручную. Очистите поле, чтобы вернуть долю из сметы.' : 'Стоимость задачи для клиента. По умолчанию — доля из сметы. Можно изменить.';
+  });
+}
 function updateComputedUI() {
   if (!currentRecord || !currentReport) return;
   var core = Core.computeReport(currentRecord, currentReport);
@@ -862,7 +900,11 @@ function updateComputedUI() {
       els.actualHoursHint.textContent = Math.abs(dh) < 0.005 ? 'Как в плане' : 'План ' + fmtHours(core.planned.hours) + ' · ' + (dh > 0 ? '+' : '') + fmtNum(dh) + ' ч';
     } else els.actualHoursHint.textContent = 'План ' + fmtHours(core.planned.hours) + ' · факт не заполнен';
     els.clientPriceValue.textContent = fmtMoney(core.clientPrice);
-    els.clientPriceHint.textContent = 'Смета ' + fmtMoney(core.planned.price) + (core.revisionBill > 0.005 ? ' + правки ' + fmtMoney(core.revisionBill) : '') + (core.teamCharge > 0.005 ? ' + команда с налогом ' + fmtMoney(core.teamCharge) : '');
+    var priceHint = 'Смета ' + fmtMoney(core.planned.price);
+    if (Math.abs(core.taskCostDelta) > 0.005) priceHint += (core.taskCostDelta > 0 ? ' + задачи ' : ' − задачи ') + fmtMoney(Math.abs(core.taskCostDelta));
+    if (core.revisionBill > 0.005) priceHint += ' + правки ' + fmtMoney(core.revisionBill);
+    if (core.teamCharge > 0.005) priceHint += ' + команда с налогом ' + fmtMoney(core.teamCharge);
+    els.clientPriceHint.textContent = priceHint;
     els.netIncomeValue.textContent = fmtMoney2(core.netIncome);
     els.netIncomeValue.classList.toggle('is-negative', core.hasNetData && core.netIncome < -0.005);
     els.netIncomeHint.textContent = core.hasNetData
@@ -879,6 +921,7 @@ function updateComputedUI() {
     updateTeamBlocks(core);
     updateTeamSummary(core);
     updateRevisionPriceUI(core);
+    updateShareControls(core);
   }
   function findSubNode(el) {
     var wrap = el.closest('[data-node="sub"]'); if (!wrap || !currentReport) return null;
@@ -1224,6 +1267,17 @@ function updateComputedUI() {
       persistRecordTasks(currentRecord.id, currentRecord.tasks);
       updateComputedUI(); scheduleSave(); return;
     }
+    if (t.hasAttribute('data-task-cost')) {
+      clearCalcError(t);
+      var costRaw = t.value.trim();
+      if (costRaw === '') { setTaskCost(t.getAttribute('data-task-id'), null); t._calcLast = null; }
+      else {
+        var costVal = Core.num(costRaw);
+        if (!/^[+-]?(?:\d|[.,]\d)/.test(costRaw) || costVal < 0 || costVal > 1e15) return;
+        setTaskCost(t.getAttribute('data-task-id'), costVal); t._calcLast = costVal;
+      }
+      updateComputedUI(); scheduleSave(); return;
+    }
     if (t.hasAttribute('data-actual-field')) {
       clearCalcError(t);
       var raw = t.value.trim(); var field = t.getAttribute('data-actual-field');
@@ -1359,7 +1413,13 @@ function updateComputedUI() {
     var raw = input.value.trim();
     if (raw === '') {
       clearCalcError(input); input._calcLast = null;
-      if (kind === 'percent') { var pf = findPerson(input); if (pf) pf.person.percent = 0; }
+      if (kind === 'taskCost' || input.hasAttribute('data-task-cost')) {
+        setTaskCost(input.getAttribute('data-task-id'), null);
+        var resetCore = Core.computeReport(currentRecord, currentReport);
+        input.value = plainNum(resetCore.shares.tasks[input.getAttribute('data-task-id')] || 0);
+        input.classList.remove('is-overridden');
+      }
+      else if (kind === 'percent') { var pf = findPerson(input); if (pf) pf.person.percent = 0; }
       else if (input.hasAttribute('data-sub-field') && input.getAttribute('data-sub-field') === 'responsiblePercent') { var sn = findSubNode(input); if (sn) sn.responsiblePercent = null; }
       else if (input.hasAttribute('data-tariff-field')) { var trow = input.closest('[data-tariff-id]'); var tariff = trow ? findTariff(trow.getAttribute('data-tariff-id')) : null; if (tariff) tariff[input.getAttribute('data-tariff-field')] = 0; }
       else if (input.hasAttribute('data-actual-field')) setActualValue(input.getAttribute('data-scope') || 'project', input.getAttribute('data-task-id') || null, input.getAttribute('data-sub-id') || null, input.getAttribute('data-actual-field'), null);

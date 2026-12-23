@@ -2965,6 +2965,13 @@
       var meta = document.createElement('div');
       meta.className = 'history-name-meta';
       meta.appendChild(more);
+      var editLink = document.createElement('a');
+      editLink.className = 'link-btn history-edit-link';
+      editLink.href = 'index.html?record=' + encodeURIComponent(record.id);
+      editLink.textContent = 'Изменить смету';
+      editLink.title = 'Открыть расчёт с этой сметой. Сохранение обновит этот же заказ.';
+      editLink.setAttribute('aria-label', 'Изменить смету заказа: ' + (record.client || record.serviceLabel || 'заказ'));
+      meta.appendChild(editLink);
       var reportLink = document.createElement('a');
       reportLink.className = 'link-btn history-report-link';
       reportLink.href = 'report.html?record=' + encodeURIComponent(record.id);

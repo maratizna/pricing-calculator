@@ -42,6 +42,61 @@ test('старые заказы сохраняют количество прав
   assert.equal(result.revisionBill, 300);
 });
 
+test('стоимость задачи меняет цену клиенту, налог и доли команды', () => {
+  const changed = { ...record, tasks: [{ ...record.tasks[0], reportCost: 12000 }] };
+  const r = core.computeReport(changed, { actualRevisions: 1 });
+  close(r.basePrice, 12000);
+  close(r.taskCostDelta, 2000);
+  close(r.shares.tasks.t, 12000);
+  close(r.shares.subs.t.s, 12000);
+  close(r.clientPrice, 12000);
+  close(r.netIncome, 8900 + 2000 * 0.94);
+  assert.equal(r.hasTaskCosts, true);
+  assert.equal(r.hasNetData, true);
+  const team = [{ id: 'p', name: 'Анна', percent: 10 }];
+  close(core.computeReport(changed, { team }).teamTotal, 1200);
+  close(core.computeReport(record, {}).basePrice, 10000);
+});
+
+test('несколько задач: сумма долей равна стоимости заказа', () => {
+  const two = {
+    ...record, price: 10000, income: 8900, totalHours: 20,
+    tasks: [
+      { id: 'a', name: 'А', hours: 10, rate: 500, subs: [] },
+      { id: 'b', name: 'Б', hours: 10, rate: 500, subs: [] }
+    ]
+  };
+  const r = core.computeReport(two, { taskStructure: [two.tasks[0], { ...two.tasks[1], reportCost: 3000 }] });
+  close(r.basePrice, 8000);
+  close(r.taskCostDelta, -2000);
+  close(r.shares.tasks.a, 5000);
+  close(r.shares.tasks.b, 3000);
+  close(r.shares.tasks.a + r.shares.tasks.b, r.shares.project);
+  close(r.netIncome, 8900 - 2000 * 0.94);
+});
+
+test('новая задача из отчёта входит в цену после указания стоимости', () => {
+  const base = { ...record, tasks: [record.tasks[0]] };
+  const added = { id: 'new', name: 'Новая', hours: 0, rate: 0, subs: [], reportCost: 2500 };
+  const r = core.computeReport(base, { taskStructure: [base.tasks[0], added] });
+  close(r.basePrice, 12500);
+  close(r.shares.tasks.t, 10000);
+  close(r.shares.tasks.new, 2500);
+  close(r.clientPrice, 12500);
+  close(r.netIncome, 8900 + 2500 * 0.94);
+  const zero = core.computeReport(base, { taskStructure: [base.tasks[0], { ...added, reportCost: null }] });
+  close(zero.basePrice, 10000);
+});
+
+test('некорректная стоимость задачи не ломает расчёт, строка с пробелами читается', () => {
+  assert.equal(core.taskCostOverride({ reportCost: '12 000' }), 12000);
+  assert.equal(core.taskCostOverride({ reportCost: 'abc' }), null);
+  assert.equal(core.taskCostOverride({ reportCost: -5 }), 0);
+  assert.equal(core.taskCostOverride({ reportCost: null }), null);
+  const r = core.computeReport({ ...record, tasks: [{ ...record.tasks[0], reportCost: 'abc' }] }, {});
+  close(r.basePrice, 10000);
+});
+
 test('команда оплачивается из дохода либо добавляется клиенту с налогом', () => {
   const team = [{ id: 'p', name: 'Анна', percent: 10 }, { id: 'self', name: 'Алиев Марат', percent: 50 }];
   const deducted = core.computeReport(record, { team });

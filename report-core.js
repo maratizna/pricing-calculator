@@ -130,6 +130,16 @@
       tasks: taskMap
     };
   }
+  // Явная стоимость задачи для клиента. null — не задана, доля считается как раньше.
+  function taskCostOverride(task) {
+    if (!task || typeof task !== 'object') return null;
+    var v = task.reportCost;
+    if (v === null || v === undefined || (typeof v === 'string' && !v.trim())) return null;
+    if (typeof v !== 'number' && typeof v !== 'string') return null;
+    var n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
+    if (!isFinite(n)) return null;
+    return Math.max(0, n);
+  }
   function shares(record) {
     var tasks = getProjectTasks(record);
     var price = Math.max(0, num(record && record.price));
@@ -138,7 +148,15 @@
     var weights = tasks.map(function (t) { var p = plannedTask(t); return p.work + p.expenses; });
     var total = weights.reduce(function (a, b) { return a + b; }, 0);
     if (total <= 0) { weights = tasks.map(function () { return 1; }); total = weights.length; }
-    tasks.forEach(function (t, i) { out.tasks[t.id] = price * weights[i] / total; });
+    var baseShares = {};
+    var project = price;
+    tasks.forEach(function (t, i) {
+      baseShares[t.id] = price * weights[i] / total;
+      var own = taskCostOverride(t);
+      out.tasks[t.id] = own === null ? baseShares[t.id] : own;
+      if (own !== null) project += own - baseShares[t.id];
+    });
+    out.project = Math.max(0, project);
     tasks.forEach(function (t) {
       var subs = Array.isArray(t.subs) ? t.subs : [];
       var subOut = {}; out.subs[t.id] = subOut;
@@ -319,9 +337,18 @@
   function computeReport(record, report) {
     record = record || {};
     report = normalizeReport(report, record);
-    var planned = plannedSummary(record);
-    var sharesObj = shares(record);
-    var tasks = getProjectTasks(record);
+    // Структура задач из отчёта главнее снимка заказа: в ней новые задачи и их стоимость.
+    var view = record;
+    if (Array.isArray(report.taskStructure)) {
+      view = Object.assign({}, record, { mode: 'project', tasks: report.taskStructure });
+      report = normalizeReport(report, view);
+    }
+    var planned = plannedSummary(view);
+    var sharesObj = shares(view);
+    var tasks = getProjectTasks(view);
+    var basePrice = sharesObj.project;
+    var taskCostDelta = basePrice - planned.price;
+    var hasTaskCosts = tasks.some(function (t) { return taskCostOverride(t) !== null; });
     var tariffs = report.tariffs;
     var taskNodes = {}, subNodes = {};
     var fixSubs = 0;
@@ -424,17 +451,19 @@
     var revisionBill = revisionExtra !== null ? revisionExtra * revisionRate : 0;
     var taxRate = clamp(num(record.form && record.form.tax), 0, 60) / 100;
     var teamCharge = includeTeam ? teamTotal / (1 - taxRate) : 0;
-    var clientPrice = planned.price + revisionBill + teamCharge;
+    // Стоимость задачи из отчёта меняет базу цены клиенту; налог у доплаты тот же, что у сметы.
+    var clientPrice = basePrice + revisionBill + teamCharge;
     var overDirect = Math.max(0, effectiveDirect - planned.direct);
     var savedDirect = Math.max(0, planned.direct - effectiveDirect);
-    // Доплата облагается тем же налогом или комиссией, что и исходная цена.
-    var netIncome = planned.income + (revisionBill + teamCharge) * (1 - taxRate) - overDirect + savedDirect - teamTotal;
+    // Изменение стоимости задач, правки и выплаты облагаются тем же налогом, что и исходная цена.
+    var netIncome = planned.income + (taskCostDelta + revisionBill + teamCharge) * (1 - taxRate) - overDirect + savedDirect - teamTotal;
     var remaining = netIncome;
-    var hasNetData = hasDirectData || teamTotal > 0 || revisionBill > 0;
+    var hasNetData = hasDirectData || teamTotal > 0 || revisionBill > 0 || Math.abs(taskCostDelta) > 0.005;
     return {
       project: project, tasks: taskNodes, subs: subNodes, planned: planned, shares: sharesObj,
+      basePrice: basePrice, taskCostDelta: taskCostDelta, hasTaskCosts: hasTaskCosts,
       assignments: assignments, people: people, peopleCount: peopleCount, teamTotal: teamTotal,
-      teamOverPrice: Math.max(0, teamTotal - planned.price),
+      teamOverPrice: Math.max(0, teamTotal - basePrice),
       includeTeam: includeTeam, teamCharge: teamCharge, hasHoursData: hasHoursData, hasDirectData: hasDirectData,
       actualHours: actualHours, directExpenses: directExpenses, totalExpenses: totalExpenses,
       effectiveDirect: effectiveDirect, remaining: remaining, deltaHours: hasHoursData ? actualHours - planned.hours : null,
@@ -456,7 +485,7 @@
     normalizeTariffs: normalizeTariffs, tariffRate: tariffRate, lineMoney: lineMoney, itemMoney: itemMoney,
     plannedTask: plannedTask, plannedSummary: plannedSummary, shares: shares, normalizeTeam: normalizeTeam,
     normalizeReport: normalizeReport, createDefaultReport: createDefaultReport, extraExpensesSum: extraExpensesSum, applyServicePrices: applyServicePrices,
-    addExpenseItems: addExpenseItems,
+    addExpenseItems: addExpenseItems, taskCostOverride: taskCostOverride,
     percentOver: percentOver, getTeam: getTeam, baseFor: baseFor, computeReport: computeReport
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -6,12 +6,12 @@
 <title>Отчёт по факту — Калькулятор цен</title>
 <meta name="description" content="Отчёт после работы: фактические расходы по строкам и время по проекту, задачам и подзадачам, правки и итерации, план против факта и расчёт с командой.">
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="report.css?v=20261223-notemplates1">
-<script src="report-core.js?v=20261223-final1" defer></script>
+<link rel="stylesheet" href="report.css?v=20261223-tasks1">
+<script src="report-core.js?v=20261223-tasks1" defer></script>
 <script src="order-versions.js?v=20261223-notemplates1" defer></script>
 <script src="people-core.js" defer></script>
 <script src="services-core.js?v=20261223-services1" defer></script>
-<script src="report.js?v=20261223-notemplates1" defer></script>
+<script src="report.js?v=20261223-tasks1" defer></script>
 </head>
 <body class="report-page">
 
@@ -142,7 +142,7 @@
         </div>
         <div class="team-summary-total"><span>Всего к выплате</span><strong id="teamSummaryTotal">0 ₽</strong></div>
       </header>
-      <p class="team-summary-sub">Процент считается от цены работы: у задачи — своя доля цены заказа, у подзадачи — доля задачи. Одинаковые имена складываются.</p>
+      <p class="team-summary-sub">Процент считается от стоимости задачи: по умолчанию это доля из сметы, у подзадачи — доля задачи. Одинаковые имена складываются.</p>
       <div class="team-people" id="teamPeople"></div>
       <p class="team-empty-state" id="teamEmpty">Пока никого не добавили. Нажмите «+ Человек» в карточке проекта, задачи или подзадачи ниже — и укажите, какой процент работы выполнил коллега.</p>
       <p class="team-global-warning" id="teamOverWarning" hidden></p>
@@ -153,7 +153,7 @@
         <div>
           <p class="kicker">Что было на самом деле</p>
           <h2 id="detailTitle">План и факт по работе</h2>
-          <p>Пустые поля не считаются. Фактические расходы можно расписать по строкам: под задачей, подзадачей и отдельно внизу — для всего проекта. «Сумма без разбивки» заменяет расходы нижних строк, а добавленные строки расходов прибавляются к ней сверху. Подсказка под полями покажет, что именно учтено.</p>
+          <p>Пустые поля не считаются. В шапке задачи можно изменить стоимость для клиента: по умолчанию это её доля в смете, пустое поле возвращает расчётную долю. Фактические расходы можно расписать по строкам: под задачей, подзадачей и отдельно внизу — для всего проекта. «Сумма без разбивки» заменяет расходы нижних строк, а добавленные строки расходов прибавляются к ней сверху. Подсказка под полями покажет, что именно учтено.</p>
         </div>
       </header>
       <div id="reportTree"></div>
@@ -181,7 +181,7 @@
     <div class="report-bottom no-print">
       <button class="btn btn-secondary" id="addTaskBtn" type="button">+ Задача по факту</button>
       <button class="btn btn-primary" id="createActualVersionBtn" type="button">Создать версию «По факту» и открыть в расчёте</button>
-      <p class="report-bottom-note">Задачи и расходы отчёта не меняют первоначальную смету. Создайте версию «По факту», чтобы перенести их в расчёт.</p>
+      <p class="report-bottom-note">Стоимость задач, задачи и расходы отчёта не меняют первоначальную смету — они входят в цену клиенту и доход по отчёту. Создайте версию «По факту», чтобы перенести фактические часы и расходы в расчёт.</p>
     </div>
 
     <footer class="report-footnote">Отчёт хранится в этом браузере. История показывает данные отчёта, а исходная смета сохраняется для сравнения. Создайте резервную копию JSON на странице расчёта.</footer>
