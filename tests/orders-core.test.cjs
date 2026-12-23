@@ -171,6 +171,46 @@ ok('миграция старой проектной сметы', () => {
   const newO = O.normalizeOrder(O.migrateLegacy(legacy));
   assert.equal(newO.lines.length, 10);
 });
+ok('миграция сохраняет версии и старую смету для отката', () => {
+  const legacy = {
+    id: 'r-version', createdAt: 100, client: 'Заказчик', serviceLabel: 'Проект · 2 задачи', mode: 'project',
+    tasks: [{ id: 't1', name: 'Задача', hours: 2, rate: 1000, subs: [] }],
+    items: [{ id: 'i1', name: 'Печать', qty: 2, unit: 'шт', price: 150 }],
+    form: { hours: 2, rate: 1000, markup: 10, tax: 6 },
+    versions: [
+      { id: 'v1', name: 'Смета на 35 000', kind: 'plan', createdAt: 200, snapshot: { price: 35000, totalHours: 28, form: { hours: 28, rate: 1000 } } },
+      { id: 'v2', name: 'По факту', kind: 'actual', createdAt: 300, snapshot: { price: 33000, totalHours: 50 } }
+    ],
+    reportFacts: { clientPrice: 30352, netIncome: 16879 },
+    extraExpenses: [{ id: 'x1', name: 'Допечатка', price: 500 }],
+    paymentStatus: 'partial', paidAmount: 1000
+  };
+  const st = storage({ [O.HISTORY_KEY]: JSON.stringify({ history: [legacy] }) });
+  const migrated = O.readOrders(st)[0];
+  assert.equal(migrated.legacy, true);
+  assert.equal(migrated.legacyData.versions.length, 2);
+  assert.equal(migrated.legacyData.versions[0].snapshot.price, 35000);
+  assert.equal(migrated.lines.length, 2);
+  O.writeOrders(st, [migrated]);
+  const saved = JSON.parse(st.getItem(O.HISTORY_KEY)).history[0];
+  // После записи и повторного чтения старый калькулятор снова видит свои поля и версии.
+  assert.equal(saved.versions.length, 2);
+  assert.equal(saved.versions[1].name, 'По факту');
+  assert.equal(saved.form.markup, 10);
+  assert.equal(saved.tasks[0].id, 't1');
+  assert.deepEqual(saved.items, legacy.items);
+  assert.deepEqual(saved.reportFacts, legacy.reportFacts);
+  assert.deepEqual(saved.extraExpenses, legacy.extraExpenses);
+  assert.equal(saved.serviceLabel, legacy.serviceLabel);
+  assert.equal(saved.mode, 'project');
+  assert.equal(saved.price, legacy.price);
+  assert.equal(saved.legacyData.versions[0].id, 'v1');
+  const again = O.readOrders(st)[0];
+  assert.equal(again.lines.length, 2);
+  assert.equal(again.legacyData.versions.length, 2);
+  O.writeOrders(st, [again]);
+  assert.equal(JSON.parse(st.getItem(O.HISTORY_KEY)).history[0].versions.length, 2);
+});
 ok('миграция обычного заказа без задач', () => {
   const raw = { id: 'r2', serviceLabel: 'Видеосъёмка', service: 'video', client: 'Клиент', form: { hours: 4, rate: 2500, travelHours: 1, travelCost: 500, markup: 20, tax: 6, nonWorkingWeeks: 6, minPrice: 10000, ordersPerMonth: 4, urgency: 0, revisions: 1, revisionPrice: 0 } };
   const o = O.migrateLegacy(raw);

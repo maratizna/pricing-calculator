@@ -216,7 +216,7 @@
     var offer = normalizeOffer(raw.offer);
     var status = STATUSES.indexOf(raw.status) >= 0 ? raw.status : 'agreed';
     var paid = Math.max(0, num(raw.paidAmount));
-    return {
+    var out = {
       schemaVersion: 2,
       id: raw.id ? String(raw.id) : uid('order'),
       createdAt: Math.max(0, num(raw.createdAt)) || Date.now(),
@@ -235,6 +235,11 @@
       paymentStatus: raw.paymentStatus === 'paid' || raw.paymentStatus === 'partial' ? raw.paymentStatus : 'pending',
       legacy: !!raw.legacy
     };
+    // Редизайн не показывал версии и старую анкету, но возвращаться к ним
+    // всё равно должно быть можно. Храним исходную смету без изменений:
+    // её поля понадобятся прежнему калькулятору после отката.
+    if (raw.legacyData && typeof raw.legacyData === 'object') out.legacyData = copy(raw.legacyData);
+    return out;
   }
 
   // Старую смету (задачи/подзадачи/строки расходов) разворачиваем в обычные строки.
@@ -313,6 +318,7 @@
     if (!raw.serviceLabel) { for (var li = 0; li < lines.length; li++) if (lines[li].kind === 'work' && lines[li].name) { title = lines[li].name; break; } }
     return normalizeOrder({
       schemaVersion: 2, legacy: true, id: raw.id || uid('order'),
+      legacyData: copy(raw),
       createdAt: raw.createdAt || Date.now(), updatedAt: raw.updatedAt || raw.updatedAt || raw.createdAt || Date.now(),
       title: title, client: raw.client || raw.clientName || '', status: status,
       note: raw.note || (f.orderNote || ''),
@@ -556,17 +562,28 @@
   }
   function compatRecord(order) {
     var c = calcOrder(order, 'plan', {});
-    var out = copy(order);
-    out.client = order.client;
-    out.serviceLabel = order.title || 'Заказ';
-    out.mode = 'order';
-    out.tasks = (order.lines || []).filter(function (l) { return l.kind === 'work' || l.kind === 'travel'; }).map(function (l) {
-      return { id: l.id, name: l.name || defaultLineName(l), hours: l.qty, rate: l.rate, subs: [], expenses: [] };
-    });
-    out.totalHours = c.hours;
-    out.price = Math.round(c.price);
-    out.income = Math.round(c.income);
-    out.eff = Math.round(c.eff);
+    var legacy = order.legacyData && typeof order.legacyData === 'object' ? order.legacyData : null;
+    // Для мигрировавшей сметы основой записи остаётся её прежний вид:
+    // версии, форма, задачи, расходы и всё остальное, что не знает новый UI.
+    var out = legacy ? copy(legacy) : copy(order);
+    // Поля новой схемы пишем в обоих случаях, чтобы заказ можно было
+    // открыть в редизайне и после возврата к прежнему калькулятору.
+    out.id = order.id; out.createdAt = order.createdAt; out.schemaVersion = order.schemaVersion;
+    out.title = order.title; out.client = order.client; out.status = order.status; out.note = order.note;
+    out.lines = copy(order.lines); out.groups = copy(order.groups); out.snapshot = copy(order.snapshot);
+    out.offer = copy(order.offer); out.facts = copy(order.facts); out.legacy = !!order.legacy;
+    if (legacy) out.legacyData = copy(legacy);
+    if (!legacy) {
+      out.serviceLabel = order.title || 'Заказ';
+      out.mode = 'order';
+      out.tasks = (order.lines || []).filter(function (l) { return l.kind === 'work' || l.kind === 'travel'; }).map(function (l) {
+        return { id: l.id, name: l.name || defaultLineName(l), hours: l.qty, rate: l.rate, subs: [], expenses: [] };
+      });
+      out.totalHours = c.hours;
+      out.price = Math.round(c.price);
+      out.income = Math.round(c.income);
+      out.eff = Math.round(c.eff);
+    }
     out.paymentStatus = order.paymentStatus || 'pending';
     out.paidAmount = order.paidAmount || 0;
     out.paidAt = order.paidAt || '';
