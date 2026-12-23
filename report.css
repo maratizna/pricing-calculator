@@ -633,10 +633,6 @@ main.report-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6)
 .expense-service-rate { flex: 1 1 180px; min-width: 0; color: var(--muted); font-size: var(--text-xs); line-height: 1.4; overflow-wrap: anywhere; }
 .expense-service-link { flex: none; display: inline-flex; align-items: center; min-height: 24px; color: var(--accent-strong); font-size: var(--text-xs); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .expense-service-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-.expense-template-label { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 500; }
-.expense-template-label .select { flex: 1 1 140px; width: auto; min-width: 120px; max-width: 210px; height: 32px; padding: 0 28px 0 8px; font-size: var(--text-xs); }
-.expense-templates-link { display: inline-flex; align-items: center; min-height: 24px; color: var(--accent-strong); font-size: var(--text-xs); font-weight: 600; text-decoration: none; white-space: nowrap; }
-.expense-templates-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 900px) {
   .sub-extra-row { grid-template-columns: 150px minmax(0, 1.1fr) 104px; }
 }
@@ -651,12 +647,10 @@ main.report-shell { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6)
   .node-comment-btn { width: 30px; height: 30px; margin-top: -2px; }
   .expense-service-label { flex-basis: 100%; }
   .expense-service-rate { flex-basis: 100%; }
-  .expense-template-label { width: 100%; }
-  .expense-template-label .select { max-width: none; }
 }
 /* Печать: скрываем служебные поля и показываем раскрытые перед печатью блоки */
 @media print {
-  .node-comment-btn, .node-comment-wrap, .report-name-details, .sub-extra-details > summary, .team-details > summary, .expense-service-line, .expense-template-label, .expense-templates-link { display: none !important; }
+  .node-comment-btn, .node-comment-wrap, .report-name-details, .sub-extra-details > summary, .team-details > summary, .expense-service-line { display: none !important; }
   .node-title-line { gap: 0; }
   .team-details .team-block-head h4 { display: block; }
   .team-details > .node-team { margin-top: 0; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); break-inside: avoid; }

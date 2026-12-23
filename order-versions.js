@@ -52,7 +52,7 @@
       } else {
         result.tasks.forEach(function (task) { task.expenses = directForTask(task); });
       }
-      (report.expenseItems || []).forEach(function (line) { var e = item(line); result.items.push({ id: e.id, kind: 'tool', name: e.name, qty: e.qty, price: e.price, templateUnit: e.unit }); });
+      (report.expenseItems || []).forEach(function (line) { var e = item(line); result.items.push({ id: e.id, kind: 'tool', name: e.name, qty: e.qty, price: e.price, unit: e.unit }); });
     }
     if (computed.hasHoursData) {
       result.form.travelHours = 0;

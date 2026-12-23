@@ -544,8 +544,6 @@ function persistNow() {
   }
   function expenseBlockHtml(scope, taskId, subId, node) {
     var items = node && Array.isArray(node.expenseItems) ? node.expenseItems : [];
-    var templates = window.PricingTemplates.read(localStorage).expenses.filter(function (item) { return item && item.id && item.name; });
-    var templateOptions = templates.map(function (item) { return '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>'; }).join('');
     var attrs = ' data-expenses-block data-expenses-scope="' + esc(scope) + '"' + (taskId ? ' data-task-id="' + esc(taskId) + '"' : '') + (subId ? ' data-sub-id="' + esc(subId) + '"' : '');
     var title = scope === 'project' ? 'Общие расходы проекта' : 'Расходы';
     var empty = 'Пока пусто — добавьте трату.';
@@ -555,7 +553,7 @@ function persistNow() {
       '<div class="expenses-lines-total"><span>По строкам</span><strong data-expenses-lines-total>' + fmtMoney2(Core.expenseItemsSum(items, currentReport ? currentReport.tariffs : [])) + '</strong></div></div>' +
       '<div class="expense-lines" data-expense-lines>' + items.map(expenseRowHtml).join('') + '</div>' +
       '<p class="expense-empty" data-expense-empty' + (items.length ? ' hidden' : '') + '>' + empty + '</p>' +
-      '<div class="expenses-foot"><button class="btn btn-ghost btn-small expense-add-btn" type="button" data-action="add-expense">' + addLabel + '</button><label class="expense-template-label">Из шаблона <select class="select" data-template-expense aria-label="Добавить расход из шаблона"><option value="">Выбрать</option>' + templateOptions + '</select></label><a class="expense-templates-link" href="templates.html">Шаблоны</a></div>' +
+      '<div class="expenses-foot"><button class="btn btn-ghost btn-small expense-add-btn" type="button" data-action="add-expense">' + addLabel + '</button></div>' +
     '</div>';
   }
   function actualFieldsHtml(scope, taskId, subId, node, compact) {
@@ -1325,19 +1323,6 @@ function updateComputedUI() {
     }
     if (t.hasAttribute('data-tariff-field')) onTariffInput(e);
   }
-  function onTemplateChange(e) {
-    var select = e.target;
-    if (!select || !select.hasAttribute('data-template-expense') || !select.value || !currentReport) return;
-    var template = window.PricingTemplates.read(localStorage).expenses.find(function (item) { return String(item.id) === String(select.value); });
-    var ctx = expenseContext(select), node = ctx && expenseNodeFor(ctx.scope, ctx.taskId, ctx.subId);
-    if (!template || !node) return;
-    if (!Array.isArray(node.expenseItems)) node.expenseItems = [];
-    var item = { id: Core.uid('expense'), name: String(template.name || ''), qty: Math.max(0, Core.num(template.qty)), unit: String(template.unit || 'шт'), price: Math.max(0, Core.num(template.price)), tariffId: '', autoPrice: false, serviceId: '' };
-    node.expenseItems.push(item);
-    var lines = ctx.block.querySelector('[data-expense-lines]');
-    if (lines) lines.insertAdjacentHTML('beforeend', expenseRowHtml(item));
-    select.value = ''; updateComputedUI(); scheduleSave(); showToast('Расход добавлен из шаблона');
-  }
   function onReportFocusIn(e) {
     var t = e.target; if (!t || !t.matches) return;
     if (t.matches('input[data-person-field="name"]')) { openPeopleMenu(t); return; }
@@ -1444,7 +1429,6 @@ function updateComputedUI() {
       if (!root) return;
       root.addEventListener('click', onReportClick);
       root.addEventListener('input', onReportInput);
-      root.addEventListener('change', onTemplateChange);
       root.addEventListener('focusin', onReportFocusIn);
       root.addEventListener('focusout', onReportFocusOut);
       root.addEventListener('keydown', onReportKeydown);
@@ -1491,8 +1475,6 @@ function updateComputedUI() {
         renderPage();
       } else if (e.key === REPORTS_KEY && !saveTimer) {
         reportsMap = readReports(); renderPage();
-      } else if (window.PricingTemplates && e.key === window.PricingTemplates.KEY) {
-        flushSave(); renderPage();
       } else if (window.PricingServices && e.key === window.PricingServices.KEY) {
         flushSave(); refreshServicesStore(); renderPage();
       } else if (e.key === PEOPLE_KEY) {

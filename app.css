@@ -167,12 +167,8 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 .price-hint { font-size: var(--text-base); color: var(--on-dark-muted); line-height: var(--leading-snug); }
 .hero-start { margin: 10px 0 0; color: #57534e; font-size: 13px; line-height: 1.5; }
 .order-picker h2 { font-size: 18px; margin: 0 0 6px; }
-.order-picker label, .template-picker label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+.order-picker label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
 .order-picker .select { width: 100%; }
-.template-picker { margin: 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.template-picker label { width: 100%; margin: 0; }
-.template-picker .select { max-width: 320px; flex: 1 1 220px; }
-.template-picker a { color: var(--accent); font-size: 13px; }
 .version-actions, .executor-add { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .version-actions .input, .executor-add .input { flex: 1 1 200px; min-width: 0; }
 .executor-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -2118,7 +2114,7 @@ body.history-page .history-hero h1 { margin: 0 0 10px; font-size: clamp(30px, 4v
 body.history-page .history-hero .hero-sub { margin: 0; max-width: 68ch; color: var(--muted); line-height: 1.55; }
 @media (max-width: 900px) { body.history-page #main { padding-top: 12px; } }
 
-/* Закреплённые инструменты: формула и шаблоны всегда под рукой */
+/* Закреплённая формула всегда под рукой */
 .pin-dock {
   position: fixed;
   right: 22px;
@@ -2149,7 +2145,7 @@ body.history-page .history-hero .hero-sub { margin: 0; max-width: 68ch; color: v
   white-space: nowrap;
 }
 .pin-dock-btn:hover { background: var(--on-dark-hover); }
-.pin-dock-btn:focus-visible, .pin-close:focus-visible, .pin-template:focus-visible {
+.pin-dock-btn:focus-visible, .pin-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2162,27 +2158,7 @@ body.history-page .history-hero .hero-sub { margin: 0; max-width: 68ch; color: v
   background: rgba(28, 25, 23, 0.32);
   backdrop-filter: blur(2px);
 }
-.pin-panel [hidden], .pin-panel[hidden], .pin-backdrop[hidden] { display: none !important; }
-.pin-panel {
-  position: fixed;
-  z-index: 80;
-  top: 84px;
-  right: 20px;
-  bottom: 20px;
-  width: min(560px, calc(100vw - 40px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 24px 80px rgba(28, 25, 23, 0.28);
-  padding: 22px 24px;
-}
-.pin-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.pin-panel-head .kicker { margin: 0; }
-.pin-panel-head h2 { margin: 4px 0 0; font-size: var(--text-xl); line-height: 1.15; }
-.pin-panel-note { margin: 10px 0 4px; color: var(--muted); font-size: var(--text-sm); line-height: 1.55; }
-.pin-panel h3 { margin: 20px 0 8px; color: var(--muted); font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.pin-backdrop[hidden] { display: none !important; }
 .pin-close {
   display: inline-flex;
   align-items: center;
@@ -2200,38 +2176,6 @@ body.history-page .history-hero .hero-sub { margin: 0; max-width: 68ch; color: v
   cursor: pointer;
 }
 .pin-close:hover { color: var(--ink); border-color: var(--line-hover); }
-.pin-template-list { display: flex; flex-direction: column; gap: 8px; }
-.pin-template {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.pin-template:hover { border-color: var(--accent-line); background: var(--accent-soft); }
-.pin-template .pin-template-main { display: block; min-width: 0; margin-top: 0; color: inherit; }
-.pin-template strong { display: block; font-size: var(--text-label); line-height: 1.35; }
-.pin-template span { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-xs); line-height: 1.4; }
-.pin-template .pin-template-act { margin: 0; color: var(--accent-strong); font-weight: 600; white-space: nowrap; flex: none; }
-.pin-template-empty {
-  margin: 0;
-  padding: 13px 14px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.pin-panel-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
-.pin-panel-foot a { text-decoration: none; }
 body.pin-panel-open { overflow: hidden; }
 body.pin-panel-open .pin-dock { visibility: hidden; }
 
@@ -2253,15 +2197,14 @@ body.pin-formula-open .formula-card {
 body.pin-formula-open .formula-card .formula-pin-close { display: inline-flex; position: absolute; top: 18px; right: 22px; z-index: 2; }
 body.pin-formula-open .formula-card .card-head { padding-right: 48px; }
 body.pin-formula-open .formula-card .card-head .card-toggle { display: none; }
-body.history-page .pin-dock, body.history-page .pin-backdrop, body.history-page .pin-panel { display: none !important; }
+body.history-page .pin-dock, body.history-page .pin-backdrop { display: none !important; }
 
 @media (max-width: 720px) {
   .pin-dock { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); padding: 4px; gap: 2px; }
   .pin-dock-btn { padding: 9px 12px; }
-  .pin-panel { top: 72px; right: 10px; bottom: 10px; width: auto; border-radius: var(--radius-md); padding: 18px 16px; }
   body.pin-formula-open .formula-card { top: 72px; right: 10px; bottom: 10px; width: auto; border-radius: var(--radius-md); }
   body.pin-formula-open .formula-card .formula-pin-close { top: 14px; right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pin-dock-btn, .pin-close, .pin-template { transition: none; }
+  .pin-dock-btn, .pin-close { transition: none; }
 }

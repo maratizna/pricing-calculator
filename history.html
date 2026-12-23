@@ -6,14 +6,13 @@
 <title>История и оплаты — Калькулятор цен</title>
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="app.css?v=20261223-final1">
+<link rel="stylesheet" href="app.css?v=20261223-notemplates1">
 <script src="calendar-data.js" defer></script>
 <script src="people-core.js" defer></script>
 <script src="report-core.js?v=20261223-final1" defer></script>
-<script src="order-versions.js?v=20261223-versions1" defer></script>
-<script src="templates-core.js?v=20261223-templates1" defer></script>
+<script src="order-versions.js?v=20261223-notemplates1" defer></script>
 <script src="services-core.js?v=20261223-services1" defer></script>
-<script src="app.js?v=20261223-final1" defer></script>
+<script src="app.js?v=20261223-notemplates1" defer></script>
 </head>
 <body class="history-page" data-page="history">
 
@@ -29,7 +28,6 @@
     <a href="timer.html">Таймер</a>
     <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Отчёт</a>
     <a href="services.html">Сервисы</a>
-    <a href="templates.html">Шаблоны</a>
     <a href="index.html#formula">Формула</a>
   </nav>
   <div class="topbar-right">
@@ -125,7 +123,6 @@
           <button class="mode-btn is-active" type="button" data-mode="order" aria-pressed="true">Один заказ</button>
           <button class="mode-btn" type="button" data-mode="project" aria-pressed="false">Проект из задач</button>
         </div>
-        <div class="template-picker"><label for="serviceTemplate">Шаблон услуги</label><select class="select" id="serviceTemplate"><option value="">Выбрать шаблон</option></select><a href="templates.html">Управлять шаблонами</a><label for="serviceTemplateName">Сохранить текущую услугу</label><input class="input" id="serviceTemplateName" type="text" maxlength="200" placeholder="Название шаблона"><button class="btn btn-ghost btn-small" type="button" id="saveServiceTemplate">Сохранить шаблон</button></div>
         <div class="grid2">
           <div class="field">
             <label for="service">Услуга</label>
@@ -269,7 +266,6 @@
           <button class="btn btn-ghost btn-small" type="button" id="addToolBtn">+ Инструмент</button>
           <button class="btn btn-ghost btn-small" type="button" id="addMoneyBtn">+ Расход в ₽</button>
         </div>
-        <div class="template-picker"><label for="expenseTemplate">Добавить типовой расход</label><select class="select" id="expenseTemplate"><option value="">Выберите шаблон расхода</option></select><a href="templates.html">Шаблоны и тарифы</a></div>
 
         <details class="details details--light" id="catalog" hidden>
           <summary>Справочник тарифов</summary>
@@ -371,7 +367,6 @@
           <div class="row-actions">
             <button class="btn btn-ghost btn-small" type="button" id="addSubBtn">+ Подписка</button>
           </div>
-          <div class="template-picker"><label for="subscriptionTemplate">Добавить постоянный расход из шаблона</label><select class="select" id="subscriptionTemplate"><option value="">Выберите шаблон расхода</option></select></div>
           <p class="help" id="subsTotal">Итого подписок: 0 ₽/мес</p>
           <datalist id="subNames">
             <option value="Adobe"></option>

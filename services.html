@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Сервисы и токены — Калькулятор цен</title>
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="app.css?v=20261223-final1">
+<link rel="stylesheet" href="app.css?v=20261223-notemplates1">
 <script src="services-core.js?v=20261223-services1" defer></script>
 <script src="services.js?v=20261223-services1" defer></script>
 <style>
@@ -29,16 +29,17 @@
 .purchase-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .service-empty-sm{font-size:13px;color:var(--muted);margin:6px 0}
 .service-status{font-size:12px;color:var(--muted)}
-.services-page .template-link{display:inline-flex;align-items:center;min-height:24px;color:var(--accent);text-decoration:none;font-size:14px}
+.services-page .services-link{display:inline-flex;align-items:center;min-height:24px;color:var(--accent);text-decoration:none;font-size:14px}
+.services-top-label{font-size:14px}
 .service-add-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
 @media(max-width:620px){.services-page{padding:20px 14px 60px}.services-page h1{font-size:28px}.purchase-row{grid-template-columns:1fr 1fr}.purchase-row label:first-child{grid-column:1/-1}.service-fields label{flex-basis:100%}}
 </style></head><body>
-<header class="topbar"><div class="brand"><span class="brand-mark">₽</span><span class="brand-name">Калькулятор цен</span></div><nav class="topnav" aria-label="Разделы"><a href="index.html">Расчёт</a><a href="history.html">История</a><a href="report.html">Отчёт</a><a href="templates.html">Шаблоны</a><a href="services.html" aria-current="page">Сервисы</a></nav></header>
+<header class="topbar"><div class="brand"><span class="brand-mark">₽</span><span class="brand-name">Калькулятор цен</span></div><nav class="topnav" aria-label="Разделы"><a href="index.html">Расчёт</a><a href="history.html">История</a><a href="report.html">Отчёт</a><a href="services.html" aria-current="page">Сервисы</a></nav></header>
 <main class="services-page">
-<a class="template-link" href="index.html">← В калькулятор</a>
+<a class="services-link" href="index.html">← В калькулятор</a>
 <h1>Сервисы и токены</h1>
 <p class="services-lead">Внесите покупки токенов — калькулятор покажет цену одного токена и остаток. В отчёте выберите сервис и укажите, сколько токенов потратили: сумма по заказу посчитается сама. Данные хранятся только в этом браузере.</p>
-<div class="services-top"><div><span class="template-status" id="globalModeLabel">Цена токена для расчётов:</span><div class="mode-buttons" role="group" aria-label="Как считать цену токена по умолчанию"><button type="button" id="modeAverage" data-global-mode="average" aria-pressed="true">Средняя за всё время</button><button type="button" id="modeLatest" data-global-mode="latest" aria-pressed="false">Последняя покупка</button></div></div><a class="template-link" href="templates.html">Шаблоны расходов →</a></div>
+<div class="services-top"><div><span class="services-top-label" id="globalModeLabel">Цена токена для расчётов:</span><div class="mode-buttons" role="group" aria-label="Как считать цену токена по умолчанию"><button type="button" id="modeAverage" data-global-mode="average" aria-pressed="true">Средняя за всё время</button><button type="button" id="modeLatest" data-global-mode="latest" aria-pressed="false">Последняя покупка</button></div></div></div>
 <div id="servicesList"></div>
 <p class="empty" id="servicesEmpty">Пока нет сервисов. Добавьте первый — например, сервис генерации видео или изображений — и внесите покупки токенов.</p>
 <div class="service-add-row"><button class="btn btn-primary" type="button" id="addService">+ Добавить сервис</button><span class="service-status" id="servicesStatus" role="status">Хранится в этом браузере</span></div>
