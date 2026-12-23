@@ -124,8 +124,8 @@
     else hours = tasks.length ? taskHours + Math.max(0, num(form.travelHours)) : Math.max(0, num(form.hours)) + Math.max(0, num(form.travelHours));
     return {
       hours: hours, direct: direct, price: Math.max(0, num(record.price)), income: num(record.income),
-      revisions: Math.max(0, num(record.revisions)),
-      revisionPrice: Math.max(0, num(record.revisionPrice)),
+      revisions: Math.max(0, num(record.revisions != null ? record.revisions : form.revisions)),
+      revisionPrice: Math.max(0, num(record.revisionPrice != null ? record.revisionPrice : form.revisionPrice)),
       tasks: taskMap
     };
   }

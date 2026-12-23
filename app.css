@@ -166,6 +166,13 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 
 .price-hint { font-size: var(--text-base); color: var(--on-dark-muted); line-height: var(--leading-snug); }
 .hero-start { margin: 10px 0 0; color: #57534e; font-size: 13px; line-height: 1.5; }
+.order-picker h2 { font-size: 18px; margin: 0 0 6px; }
+.order-picker label, .template-picker label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+.order-picker .select { width: 100%; }
+.template-picker { margin: 16px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.template-picker label { width: 100%; margin: 0; }
+.template-picker .select { max-width: 320px; flex: 1 1 220px; }
+.template-picker a { color: var(--accent); font-size: 13px; }
 
 .price-kpis {
   display: grid;

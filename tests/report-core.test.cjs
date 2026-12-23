@@ -36,6 +36,12 @@ test('правки облагаются налогом, нулевая цена 
   assert.equal(free.revisionRateSource, 'report');
 });
 
+test('старые заказы сохраняют количество правок из формы', () => {
+  const old = { ...record, revisions: undefined, revisionPrice: undefined, form: { ...record.form, revisions: 2, revisionPrice: 300 } };
+  const result = core.computeReport(old, { actualRevisions: 3 });
+  assert.equal(result.revisionBill, 300);
+});
+
 test('команда оплачивается из дохода либо добавляется клиенту с налогом', () => {
   const team = [{ id: 'p', name: 'Анна', percent: 10 }, { id: 'self', name: 'Алиев Марат', percent: 50 }];
   const deducted = core.computeReport(record, { team });
