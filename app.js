@@ -2390,6 +2390,28 @@
   function netOf(record) { return num(record && record.income) - extraExpenseSum(record); }
   function netRateOf(record) { return num(record && record.totalHours) > 0 ? netOf(record) / num(record.totalHours) : 0; }
 
+  // Если по заказу есть отчёт, в истории сначала показываем факт из него.
+  function reportFactsOf(record) {
+    var f = record && record.reportFacts;
+    return f && typeof f === 'object' ? f : null;
+  }
+  function factPriceOf(record) {
+    var f = reportFactsOf(record);
+    return f && f.clientPrice != null && isFinite(Number(f.clientPrice)) ? num(f.clientPrice) : num(record && record.price);
+  }
+  function factNetOf(record) {
+    var f = reportFactsOf(record);
+    return f && f.netIncome != null && isFinite(Number(f.netIncome)) ? num(f.netIncome) : netOf(record);
+  }
+  function factHoursOf(record) {
+    var f = reportFactsOf(record);
+    return f && f.hours != null && isFinite(Number(f.hours)) ? num(f.hours) : num(record && record.totalHours);
+  }
+  function factNetRateOf(record) {
+    var h = factHoursOf(record);
+    return h > 0 ? factNetOf(record) / h : 0;
+  }
+
   function paidOf(record) {
     if (!record) return 0;
     var price = Math.max(0, num(record.price));
@@ -2612,7 +2634,7 @@
     state.history.forEach(function (record) {
       if (monthKeyOf(record.createdAt) !== summaryMonth) return;
       normalizePayment(record);
-      billed += Math.max(0, num(record.price));
+      billed += Math.max(0, factPriceOf(record));
       received += paidOf(record);
       count += 1;
       if (record.paymentStatus === 'paid') paidCount += 1;
@@ -2720,10 +2742,11 @@
     var facts = record.reportFacts || null;
     var factParts = [];
     if (facts) {
-      if (facts.hours) factParts.push('часы ' + fmtNum(facts.hours) + ' ч');
-      if (facts.expenses) factParts.push('расходы ' + fmtMoney(facts.expenses));
-      if (facts.revisions) factParts.push('правок ' + fmtNum(facts.revisions));
-      if (facts.netIncome) factParts.push('на руки ' + fmtMoney(facts.netIncome));
+      if (facts.clientPrice != null) factParts.push('цена клиенту ' + fmtMoney(facts.clientPrice));
+      if (facts.netIncome != null) factParts.push('на руки ' + fmtMoney(facts.netIncome));
+      if (facts.hours != null) factParts.push('часы ' + fmtNum(facts.hours) + ' ч');
+      if (facts.expenses != null) factParts.push('расходы ' + fmtMoney(facts.expenses));
+      if (facts.revisions != null) factParts.push('правок ' + fmtNum(facts.revisions));
     }
     var factsHtml = factParts.length
       ? '<div class="history-fact-report"><dt>Факт из отчёта</dt><dd>' + escapeHtml(factParts.join(' · ')) + '</dd></div>'
@@ -2794,14 +2817,18 @@
     var incomeCell = main.querySelector('[data-cell="income"]');
     var effCell = main.querySelector('[data-cell="eff"]');
     var extra = extraExpenseSum(record);
-    var net = netOf(record);
+    var facts = reportFactsOf(record);
+    var factNet = facts && facts.netIncome != null;
+    var net = factNetOf(record);
     if (incomeCell) {
       incomeCell.textContent = fmtMoney(net);
-      incomeCell.title = extra > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extra) : '';
+      incomeCell.title = factNet
+        ? 'По отчёту по факту: ' + fmtMoney(net) + ' · по смете: ' + fmtMoney(netOf(record))
+        : (extra > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extra) : '');
     }
     if (effCell) {
-      effCell.textContent = fmtMoney(netRateOf(record));
-      effCell.title = extra > 0 ? 'Фактически: ' + fmtMoney(net) + ' ÷ ' + fmtHours(record.totalHours) : '';
+      effCell.textContent = fmtMoney(factNetRateOf(record));
+      effCell.title = 'Фактически: ' + fmtMoney(net) + ' ÷ ' + fmtHours(factHoursOf(record));
     }
     var detail = el.historyBody.querySelector('.history-detail-row[data-id="' + record.id + '"]');
     if (!detail) return;
@@ -2862,6 +2889,14 @@
       reportLink.title = 'Фактическое время, траты и доли команды';
       reportLink.setAttribute('aria-label', 'Открыть отчёт по факту: ' + (record.client || record.serviceLabel || 'заказ'));
       meta.appendChild(reportLink);
+      var rf = reportFactsOf(record);
+      if (rf && (rf.hours != null || rf.netIncome != null || rf.clientPrice != null)) {
+        var factBadge = document.createElement('span');
+        factBadge.className = 'history-time-badge history-report-badge';
+        factBadge.textContent = 'по отчёту';
+        factBadge.title = 'Часы, цена, доход и ₽/ч — из отчёта по факту';
+        meta.appendChild(factBadge);
+      }
       var timeBadge = document.createElement('span');
       timeBadge.className = 'history-time-badge';
       timeBadge.setAttribute('data-timer-record', record.id);
@@ -2885,15 +2920,19 @@
       tr.appendChild(tdDate);
       tr.appendChild(tdName);
       tr.appendChild(historyCell(record.serviceLabel || ''));
-      tr.appendChild(historyCell(fmtNum(record.totalHours)));
-      tr.appendChild(historyCell(fmtMoney(record.price)));
+      tr.appendChild(historyCell(fmtNum(factHoursOf(record))));
+      var tdPrice = historyCell(fmtMoney(factPriceOf(record)));
+      if (reportFactsOf(record) && reportFactsOf(record).clientPrice != null) tdPrice.title = 'Цена клиенту по отчёту: ' + fmtMoney(factPriceOf(record)) + ' · по смете: ' + fmtMoney(record.price);
+      tr.appendChild(tdPrice);
       tr.appendChild(createPayCell(record));
-      var tdIncome = historyCell(fmtMoney(netOf(record)));
+      var rowFacts = reportFactsOf(record);
+      var rowHasFactNet = rowFacts && rowFacts.netIncome != null;
+      var tdIncome = historyCell(fmtMoney(factNetOf(record)));
       tdIncome.setAttribute('data-cell', 'income');
-      tdIncome.title = extraExpenseSum(record) > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extraExpenseSum(record)) : '';
-      var tdEff = historyCell(fmtMoney(netRateOf(record)));
+      tdIncome.title = rowHasFactNet ? 'На руки по отчёту: ' + fmtMoney(factNetOf(record)) + ' · по смете: ' + fmtMoney(netOf(record)) : (extraExpenseSum(record) > 0 ? 'По смете ' + fmtMoney(record.income) + ', после расходов ' + fmtMoney(extraExpenseSum(record)) : '');
+      var tdEff = historyCell(fmtMoney(factNetRateOf(record)));
       tdEff.setAttribute('data-cell', 'eff');
-      tdEff.title = extraExpenseSum(record) > 0 ? 'Фактически: ' + fmtMoney(netOf(record)) + ' ÷ ' + fmtHours(record.totalHours) : '';
+      tdEff.title = 'Фактически: ' + fmtMoney(factNetOf(record)) + ' ÷ ' + fmtHours(factHoursOf(record));
       tr.appendChild(tdIncome);
       tr.appendChild(tdEff);
       tr.appendChild(tdDel);
@@ -3065,12 +3104,12 @@
         csvCell(date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })),
         csvCell(record.client || ''),
         csvCell(record.serviceLabel || ''),
-        csvCell(Math.round((record.totalHours || 0) * 100) / 100),
-        csvCell(Math.round(record.price || 0)),
+        csvCell(Math.round(factHoursOf(record) * 100) / 100),
+        csvCell(Math.round(factPriceOf(record) || 0)),
         csvCell(PAY_LABELS[record.paymentStatus] || 'Ждём оплату'),
         csvCell(Math.round(paidOf(record))),
-        csvCell(Math.round(netOf(record))),
-        csvCell(Math.round(netRateOf(record))),
+        csvCell(Math.round(factNetOf(record))),
+        csvCell(Math.round(factNetRateOf(record))),
         csvCell(Array.isArray(record.extraExpenses) && record.extraExpenses.length
           ? fmtMoney(extraExpenseSum(record)) + ': ' + record.extraExpenses.map(function (e) {
             return (e.name || 'расход') + ' ' + fmtNum(num(e.qty)) + ' ' + (e.unit || 'шт') + ' × ' + fmtMoney(num(e.price));
