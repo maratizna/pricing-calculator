@@ -6,7 +6,7 @@
   var REPORTS_KEY = 'pricing-calculator-reports-v1';
   var PEOPLE_KEY = People ? People.STORAGE_KEY : 'pricing-calculator-people-v1';
   var SAVE_DELAY = 280;
-  var SELF_NAME = 'Алиев Марат'; // ответственный по умолчанию — это вы
+  var SELF_NAME = 'Алиев Мурат'; // ответственный по умолчанию — это вы
   var els = {};
   var history = [];
   var reportsMap = {};
