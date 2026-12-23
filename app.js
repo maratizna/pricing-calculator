@@ -601,6 +601,7 @@
 
   function focusFormulaField(id) {
     if (!id) return;
+    if (pinPanel) closePinPanels({ restoreFocus: false });
     var node = document.getElementById(id);
     if (!node) return;
 
@@ -2780,6 +2781,41 @@
     return row;
   }
 
+  function versionMoment(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ''; }
+  }
+
+  function historyVersionRow(record, version) {
+    var snap = (version && version.snapshot) || record;
+    var name = version ? String(version.name || 'Версия') : 'Первоначальная смета';
+    var isActual = !!(version && version.kind === 'actual');
+    var tag = version ? (isActual ? 'по факту' : 'план') : 'основа';
+    var updated = !!(version && version.updatedAt);
+    var moment = version ? versionMoment(updated ? version.updatedAt : version.createdAt) : versionMoment(record.createdAt);
+    var when = moment ? (version ? (updated ? 'изменена ' : 'создана ') : 'создана ') + moment : '';
+    var href = 'index.html?record=' + encodeURIComponent(record.id) + (version ? '&version=' + encodeURIComponent(version.id) : '');
+    return '<li class="history-version">' +
+      '<div class="history-version-main">' +
+        '<div class="history-version-title"><span class="history-version-name">' + escapeHtml(name) + '</span><span class="history-version-tag' + (isActual ? ' is-actual' : '') + '">' + tag + '</span></div>' +
+        '<div class="history-version-meta">' + fmtMoney(snap.price) + ' · ' + fmtNum(snap.totalHours) + ' ч' + (when ? ' · ' + when : '') + '</div>' +
+      '</div>' +
+      '<a class="btn btn-ghost btn-small history-version-open" href="' + href + '" aria-label="Открыть в расчёте и обновить: ' + escapeHtml(name) + '">Открыть и обновить</a>' +
+    '</li>';
+  }
+
+  function historyVersionsHtml(record) {
+    var versions = Array.isArray(record.versions) ? record.versions.filter(function (v) { return v && v.id; }) : [];
+    if (!versions.length) return '';
+    return '<div class="history-versions">' +
+      '<div class="history-versions-head"><h4>Версии сметы</h4><span>' + (versions.length + 1) + '</span></div>' +
+      '<p class="history-versions-help">Нажмите «Открыть и обновить», измените расчёт и сохраните — в истории обновится только выбранная версия.</p>' +
+      '<ul class="history-version-list">' + historyVersionRow(record, null) + versions.map(function (version) { return historyVersionRow(record, version); }).join('') + '</ul>' +
+    '</div>';
+  }
+
   function buildHistoryDetail(record) {
     var wrap = document.createElement('div');
     wrap.className = 'history-detail';
@@ -2819,6 +2855,7 @@
     });
     wrap.innerHTML =
       '<div class="history-detail-main">' +
+        historyVersionsHtml(record) +
         '<label class="history-detail-label" for="history-note-' + eid + '">Комментарий к заказу <span>виден только вам</span></label>' +
         '<textarea class="textarea history-note" id="history-note-' + eid + '" rows="3" maxlength="4000" data-action="history-note" data-id="' + eid + '" placeholder="Что важно помнить по этому заказу: договорённости с клиентом, правки, пожелания…"></textarea>' +
         '<details class="details history-estimate"><summary>Состав сметы на момент оформления</summary>' +
@@ -2936,6 +2973,17 @@
       reportLink.title = 'Фактическое время, траты и доли команды';
       reportLink.setAttribute('aria-label', 'Открыть отчёт по факту: ' + (record.client || record.serviceLabel || 'заказ'));
       meta.appendChild(reportLink);
+      var versionsCount = Array.isArray(record.versions) ? record.versions.filter(function (v) { return v && v.id; }).length : 0;
+      if (versionsCount) {
+        var versionsLink = document.createElement('button');
+        versionsLink.type = 'button';
+        versionsLink.className = 'link-btn history-version-count';
+        versionsLink.textContent = 'Версии: ' + (versionsCount + 1);
+        versionsLink.title = 'Открыть версии сметы и обновить нужную';
+        versionsLink.setAttribute('data-action', 'toggle-history-detail');
+        versionsLink.setAttribute('data-id', record.id);
+        meta.appendChild(versionsLink);
+      }
       var rf = reportFactsOf(record);
       if (rf && (rf.hours != null || rf.netIncome != null || rf.clientPrice != null)) {
         var factBadge = document.createElement('span');
@@ -3040,6 +3088,10 @@
       return;
     }
     if (action === 'load') {
+      if (document.body && document.body.getAttribute('data-page') === 'history') {
+        window.location.href = 'index.html?record=' + encodeURIComponent(record.id);
+        return;
+      }
       loadRecord(record);
       return;
     }
@@ -3333,10 +3385,11 @@
     payload.history = state.history;
     payload.timerSessions = Array.isArray(timer.sessions) ? timer.sessions : [];
     payload.reports = reportsForHistory();
-    payload.people = readPeopleStore();
-    payload.templates = window.PricingTemplates.read(localStorage);
-    return payload;
-  }
+   payload.people = readPeopleStore();
+   payload.templates = window.PricingTemplates.read(localStorage);
+    if (window.PricingServices) payload.services = window.PricingServices.read(localStorage);
+   return payload;
+ }
 
   function exportJson() {
     download('история-расчётов.json', JSON.stringify(buildBackupPayload('exportedAt'), null, 2), 'application/json', false);
@@ -3401,12 +3454,18 @@
         var incomingReports = data && !Array.isArray(data) ? data.reports : null;
         var peopleChanged = mergeImportedPeople(data && !Array.isArray(data) ? data.people : null);
         var templatesAdded = 0;
-        if (data && !Array.isArray(data) && data.templates) {
-          var mergedTemplates = window.PricingTemplates.merge(window.PricingTemplates.read(localStorage), data.templates);
-          templatesAdded = mergedTemplates.added;
-          if (templatesAdded) { window.PricingTemplates.write(localStorage, mergedTemplates.data); renderTemplatePickers(); }
+       if (data && !Array.isArray(data) && data.templates) {
+         var mergedTemplates = window.PricingTemplates.merge(window.PricingTemplates.read(localStorage), data.templates);
+         templatesAdded = mergedTemplates.added;
+         if (templatesAdded) { window.PricingTemplates.write(localStorage, mergedTemplates.data); renderTemplatePickers(); }
+       }
+        var servicesAdded = 0;
+        if (data && !Array.isArray(data) && data.services && window.PricingServices) {
+          var mergedServices = window.PricingServices.merge(window.PricingServices.read(localStorage), data.services);
+          servicesAdded = mergedServices.added;
+          if (servicesAdded) window.PricingServices.write(localStorage, mergedServices.data);
         }
-        var reportsAdded = 0;
+       var reportsAdded = 0;
         if (list.length) {
           state.history = mergeHistory(list);
           reportsAdded = mergeImportedReports(incomingReports);
@@ -3416,17 +3475,18 @@
           reportsAdded = mergeImportedReports(incomingReports);
           if (timerAdded) updateHistoryTimerBadges();
         }
-        if (!list.length && !timerAdded && !reportsAdded && !peopleChanged && !templatesAdded) {
-          toast('В файле нет записей');
-          return;
-        }
+        if (!list.length && !timerAdded && !reportsAdded && !peopleChanged && !templatesAdded && !servicesAdded) {
+         toast('В файле нет записей');
+         return;
+       }
         var parts = [];
         if (list.length) parts.push('записей: ' + list.length);
         if (timerAdded) parts.push('замеров таймера: ' + timerAdded);
         if (reportsAdded) parts.push('отчётов по факту: ' + reportsAdded);
         if (peopleChanged) parts.push('людей в справочнике: ' + peopleChanged);
-        if (templatesAdded) parts.push('шаблонов: ' + templatesAdded);
-        toast('Импортировано ' + parts.join(', '));
+       if (templatesAdded) parts.push('шаблонов: ' + templatesAdded);
+        if (servicesAdded) parts.push('сервисов: ' + servicesAdded);
+       toast('Импортировано ' + parts.join(', '));
       } catch (e) {
         toast('Не удалось прочитать JSON');
       }
@@ -3881,6 +3941,7 @@
       entry[0].replaceChildren(new Option(entry[2], ''));
       entry[1].forEach(function (item) { if (item && item.id && item.name) entry[0].add(new Option(item.name, item.id)); });
     });
+    if (pinPanel === 'templates') renderPinTemplates();
   }
 
   function saveServiceTemplate() {
@@ -3895,8 +3956,8 @@
 
   function applyServiceTemplate(id) {
     var entry = window.PricingTemplates.read(localStorage).services.find(function (item) { return item.id === id; });
-    if (!entry) return;
-    if (!window.confirm('Подставить шаблон? Текущие поля услуги, задачи и расходы заменятся.')) { el.serviceTemplate.value = ''; return; }
+    if (!entry) return false;
+    if (!window.confirm('Подставить шаблон? Текущие поля услуги, задачи и расходы заменятся.')) { el.serviceTemplate.value = ''; return false; }
     Object.keys(entry.form || {}).forEach(function (key) { if (['service', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions', 'revisionPrice'].indexOf(key) !== -1) state.form[key] = entry.form[key]; });
     if (!SERVICES[state.form.service]) state.form.service = 'custom';
     state.mode = entry.mode === 'project' ? 'project' : 'order';
@@ -3904,13 +3965,156 @@
     state.items = (entry.items || []).map(normalizeItem).filter(Boolean);
     openTasks = {}; applyModeToUI(); renderForm(); renderTasks(); renderItems(); recalc(); scheduleSave();
     el.serviceTemplate.value = ''; toast('Шаблон подставлен в расчёт');
+    return true;
   }
 
   function addExpenseFromTemplate(id) {
     var item = window.PricingTemplates.read(localStorage).expenses.find(function (entry) { return entry.id === id; });
-    if (!item) return;
+    if (!item) return false;
     state.items.unshift({ id: uid(), kind: 'tool', toolId: '', name: String(item.name || ''), qty: Math.max(0, num(item.qty)), price: Math.max(0, num(item.price)), templateUnit: String(item.unit || 'шт') });
     renderItems(); recalc(); scheduleSave(); el.expenseTemplate.value = ''; toast('Расход добавлен из шаблона');
+    return true;
+  }
+
+  var pinPanel = '';
+  var pinLastFocus = null;
+
+  function pinTemplateEmpty(text) {
+    var p = document.createElement('p');
+    p.className = 'pin-template-empty';
+    p.textContent = text;
+    return p;
+  }
+
+  function pinTemplateButton(name, info, actionText, attr, value) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pin-template';
+    b.setAttribute(attr, value);
+    var main = document.createElement('span'); main.className = 'pin-template-main';
+    var strong = document.createElement('strong'); strong.textContent = name;
+    var small = document.createElement('span'); small.textContent = info;
+    main.appendChild(strong); main.appendChild(small);
+    var act = document.createElement('span'); act.className = 'pin-template-act'; act.textContent = actionText;
+    b.appendChild(main); b.appendChild(act);
+    return b;
+  }
+
+  function renderPinTemplates() {
+    if (!el.pinServiceTemplates || !el.pinExpenseTemplates) return;
+    var store = window.PricingTemplates.read(localStorage);
+    el.pinServiceTemplates.replaceChildren();
+    if (!store.services.length) {
+      el.pinServiceTemplates.appendChild(pinTemplateEmpty('Пока нет шаблонов услуг. Заполните блок «Услуга и время», впишите название шаблона и нажмите «Сохранить шаблон».'));
+    }
+    store.services.forEach(function (entry) {
+      var f = entry.form || {}
+      var svcLabel = (SERVICES[f.service] && SERVICES[f.service].label) || f.service || 'Услуга';
+      var parts = [];
+      if (f.hours !== undefined) parts.push(fmtHours(num(f.hours)));
+      if (f.rate !== undefined) parts.push(fmtNum(num(f.rate)) + ' ₽/ч');
+      var info = svcLabel + (parts.length ? ' · ' + parts.join(' · ') : '');
+      el.pinServiceTemplates.appendChild(pinTemplateButton(entry.name || 'Без названия', info, 'Подставить', 'data-pin-apply-service', entry.id));
+    });
+    el.pinExpenseTemplates.replaceChildren();
+    if (!store.expenses.length) {
+      el.pinExpenseTemplates.appendChild(pinTemplateEmpty('Пока нет шаблонов расходов. Добавьте типовой расход на странице «Шаблоны».'));
+    }
+    store.expenses.forEach(function (entry) {
+      var info;
+      if (num(entry.packageTokens) > 0 && num(entry.packageCost) > 0) {
+        info = 'Пакет ' + fmtNum(num(entry.packageTokens)) + ' токенов за ' + fmtMoney(num(entry.packageCost));
+      } else {
+        info = fmtNum(num(entry.qty)) + ' ' + String(entry.unit || 'шт') + ' × ' + fmtNum(num(entry.price)) + ' ₽';
+      }
+      el.pinExpenseTemplates.appendChild(pinTemplateButton(entry.name || 'Без названия', info, 'Добавить', 'data-pin-add-expense', entry.id));
+    });
+  }
+
+  function setPinExpanded(name) {
+    if (el.pinFormulaBtn) el.pinFormulaBtn.setAttribute('aria-expanded', name === 'formula' ? 'true' : 'false');
+    if (el.pinTemplatesBtn) el.pinTemplatesBtn.setAttribute('aria-expanded', name === 'templates' ? 'true' : 'false');
+  }
+
+  function closePinPanels(options) {
+    if (!pinPanel) return;
+    document.body.classList.remove('pin-panel-open', 'pin-formula-open');
+    if (el.pinTemplates) el.pinTemplates.hidden = true;
+    if (el.pinBackdrop) el.pinBackdrop.hidden = true;
+    pinPanel = '';
+    setPinExpanded('');
+    var restoreFocus = !options || options.restoreFocus !== false;
+    if (restoreFocus && pinLastFocus && pinLastFocus.isConnected) {
+      try { pinLastFocus.focus({ preventScroll: true }); } catch (e) { pinLastFocus.focus(); }
+    }
+    pinLastFocus = null;
+  }
+
+  function openPinPanel(name) {
+    if (name !== 'formula' && name !== 'templates') return;
+    if (pinPanel === name) { closePinPanels(); return; }
+    if (pinPanel) closePinPanels({ restoreFocus: false });
+    pinLastFocus = document.activeElement;
+    document.body.classList.add('pin-panel-open');
+    if (el.pinBackdrop) el.pinBackdrop.hidden = false;
+    if (name === 'formula') {
+      document.body.classList.add('pin-formula-open');
+      if (state.ui && state.ui.collapsed) state.ui.collapsed.formula = false;
+      applyCollapsed();
+      pinPanel = 'formula';
+      setPinExpanded('formula');
+      var card = document.getElementById('formula');
+      var closeBtn = card && card.querySelector('.formula-pin-close');
+      if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) { closeBtn.focus(); } }
+    } else {
+      pinPanel = 'templates';
+      setPinExpanded('templates');
+      renderPinTemplates();
+      el.pinTemplates.hidden = false;
+      var first = el.pinTemplates.querySelector('.pin-template, .pin-close');
+      if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
+    }
+  }
+
+  function bindPinTools() {
+    if (!el.pinDock) return;
+    el.pinDock.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('[data-pin-open]') : null;
+      if (!btn) return;
+      openPinPanel(btn.getAttribute('data-pin-open'));
+    });
+    if (el.pinBackdrop) el.pinBackdrop.addEventListener('click', function () { closePinPanels(); });
+    if (el.pinTemplates) el.pinTemplates.addEventListener('click', function (event) {
+      var svc = event.target.closest ? event.target.closest('[data-pin-apply-service]') : null;
+      if (svc) {
+        if (applyServiceTemplate(svc.getAttribute('data-pin-apply-service'))) closePinPanels({ restoreFocus: false });
+        return;
+      }
+      var exp = event.target.closest ? event.target.closest('[data-pin-add-expense]') : null;
+      if (exp) {
+        if (addExpenseFromTemplate(exp.getAttribute('data-pin-add-expense'))) closePinPanels({ restoreFocus: false });
+      }
+    });
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('[data-pin-close]')) {
+        if (!pinPanel) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePinPanels();
+        return;
+      }
+      if (document.body.classList.contains('history-page')) return;
+      var link = target.closest('a[href="#formula"]');
+      if (link) { event.preventDefault(); openPinPanel('formula'); }
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && pinPanel) {
+        event.preventDefault();
+        event.stopPropagation();
+        closePinPanels();
+      }
+    }, true);
   }
 
   function toast(message) {
@@ -4034,7 +4238,7 @@
     }
 
     el.scrollHistoryBtn.addEventListener('click', function () {
-      if (el.history.scrollIntoView) el.history.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.location.href = 'history.html';
     });
 
     el.exportCsvBtn.addEventListener('click', exportCsv);
@@ -4092,7 +4296,9 @@
     document.addEventListener('click', function (event) {
       var head = event.target.closest ? event.target.closest('.card-head') : null;
       if (!head) return;
-      toggleCard(head.closest('[data-card]'));
+      var headCard = head.closest('[data-card]');
+      if (headCard && headCard.id === 'formula' && document.body.classList.contains('pin-formula-open')) return;
+      toggleCard(headCard);
     });
     if (el.tasksList) {
       el.tasksList.addEventListener('input', onTasksInput);
@@ -4216,7 +4422,8 @@
       'factSyncCard', 'factSyncText', 'factSyncBtn', 'factSyncLink', 'orderPicker', 'orderPickerHint', 'orderVersions', 'versionPicker', 'versionHint', 'versionName', 'createVersionBtn', 'executorInput', 'executorPeople', 'addExecutorBtn', 'executorList', 'executorCount', 'serviceTemplate', 'serviceTemplateName', 'saveServiceTemplate', 'expenseTemplate', 'subscriptionTemplate',
       'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
       'monthCount', 'monthBar', 'monthNote', 'formulaSteps', 'formulaMaster', 'formulaMode', 'formulaCost',
-      'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn'];
+      'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn',
+      'pinDock', 'pinBackdrop', 'pinTemplates', 'pinFormulaBtn', 'pinTemplatesBtn', 'pinServiceTemplates', 'pinExpenseTemplates'];
     ids.forEach(function (id) { el[id] = $(id); });
   }
 
@@ -4248,6 +4455,7 @@
     applyModeToUI();
     bindFields();
     bindButtons();
+    bindPinTools();
     renderForm();
     renderTasks();
     renderItems();
@@ -4265,6 +4473,12 @@
     recalc();
     initFile();
     document.documentElement.setAttribute('data-app-ready', '1');
+    try {
+      if (window.location.hash === '#formula' && !document.body.classList.contains('history-page')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        openPinPanel('formula');
+      }
+    } catch (e) { console.warn('Не удалось открыть формулу', e); }
   }
 
   if (document.readyState === 'loading') {

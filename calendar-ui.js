@@ -233,7 +233,9 @@
         var taskName = String(task.name || '').trim();
         if (!taskName) return;
         var taskScore = scoreTokens(tokensFor(taskName), eventSet);
-        if (taskScore > 0) consider(String(task.id), taskName, taskScore, recordScore * 0.35 + 0.1);
+        // Совпадение с названием задачи важнее частичного совпадения с клиентом:
+        // иначе событие «Клиент — Задача» проигрывало бы записи без задачи.
+        if (taskScore > 0) consider(String(task.id), taskName, taskScore, recordScore * 0.5 + 0.1);
       });
     });
     return best;

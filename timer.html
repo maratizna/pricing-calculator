@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="timer.css">
 <link rel="stylesheet" href="calendar-ui.css">
 <script src="calendar-core.js" defer></script>
-<script src="calendar-ui.js" defer></script>
+<script src="calendar-ui.js?v=20261223-final1" defer></script>
 <script src="timer.js" defer></script>
 </head>
 <body>
@@ -21,10 +21,12 @@
   </a>
   <nav class="topnav" aria-label="Разделы">
     <a href="index.html">Расчёт</a>
-    <a href="index.html#history">История</a>
+    <a href="history.html">История</a>
     <a href="calendar.html">Календарь</a>
     <a href="timer.html" class="is-active" aria-current="page">Таймер</a>
     <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Отчёт</a>
+  <a href="services.html">Сервисы</a>
+  <a href="templates.html">Шаблоны</a>
   </nav>
   <div class="topbar-right">
     <span class="save-status" id="timerStatus" aria-live="polite">Хранится в браузере</span>
@@ -93,7 +95,7 @@
       <div class="setup-empty" id="noRecords" hidden>
         <strong>Пока нет сохранённых заказов</strong>
         <p>Сохраните расчёт в историю — после этого заказ и его задачи станут доступны таймеру.</p>
-        <a class="setup-link" href="index.html#history">Перейти к калькулятору и сохранить заказ →</a>
+        <a class="setup-link" href="history.html">Перейти к калькулятору и сохранить заказ →</a>
       </div>
       <p class="setup-hint" id="setupHint"></p>
     </section>
@@ -182,7 +184,7 @@
     <p class="sessions-limit" id="sessionsLimitNote" hidden>Показаны 30 последних замеров. В итогах учтены все.</p>
   </section>
 
-  <p class="timer-footnote">Итог попадает в историю только после кнопки «Завершить и записать». <a href="index.html#history">Открыть историю заказов</a>, <a href="report.html">отчёт по факту</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
+  <p class="timer-footnote">Итог попадает в историю только после кнопки «Завершить и записать». <a href="history.html">Открыть историю заказов</a>, <a href="report.html">отчёт по факту</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
 </main>
 
 <div class="toast" id="timerToast" role="status" aria-live="polite"></div>

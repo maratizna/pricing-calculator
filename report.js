@@ -11,6 +11,7 @@
   var history = [];
   var reportsMap = {};
   var selectedId = '';
+var servicesStore = window.PricingServices ? window.PricingServices.read(localStorage) : { version: 2, mode: 'average', services: [] };
 var currentRecord = null;
 var currentReport = null;
 var lastCore = null;
@@ -460,26 +461,84 @@ function persistNow() {
     item.autoPrice = true;
     return true;
   }
+  function refreshServicesStore() {
+    servicesStore = window.PricingServices ? window.PricingServices.read(localStorage) : { version: 2, mode: 'average', services: [] };
+  }
+  function findService(id) {
+    var list = servicesStore && Array.isArray(servicesStore.services) ? servicesStore.services : [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+  function serviceRateFor(svc) { return window.PricingServices ? window.PricingServices.priceFor(svc, servicesStore) : null; }
+  function serviceInfoText(svc) {
+    if (!svc) return '';
+    var rate = serviceRateFor(svc);
+    if (rate === null || rate === undefined) return 'Нет покупок — добавьте пакет в разделе «Сервисы и токены»';
+    var mode = window.PricingServices.modeFor(svc, servicesStore);
+    var consumed = consumedForService(svc.id);
+    var rem = window.PricingServices.remaining(svc, consumed);
+    return (mode === 'latest' ? 'последняя' : 'средняя') + ': ' + fmtNum(Math.round(rate * 10000) / 10000) + ' ₽/токен · остаток ' + fmtNum(rem) + ' ток.';
+  }
+  function consumedForService(serviceId) {
+    if (!window.PricingServices) return 0;
+    var merged = {};
+    Object.keys(reportsMap || {}).forEach(function (key) { merged[key] = reportsMap[key]; });
+    if (currentRecord && currentReport) merged[String(currentRecord.id)] = currentReport;
+    return window.PricingServices.consumedByService(merged, serviceId);
+  }
+  function applyServicePrice(item) {
+    if (!item || !item.serviceId) return false;
+    var svc = findService(item.serviceId);
+    if (!svc) return false;
+    var rate = serviceRateFor(svc);
+    if (rate === null || rate === undefined) return false;
+    item.price = Math.max(0, rate);
+    item.unit = 'токенов';
+    item.autoPrice = true;
+    return true;
+  }
+  function commentButtonHtml(item) {
+    var has = !!(item && item.comment && String(item.comment).trim());
+    return '<button class="icon-btn node-comment-btn' + (has ? ' has-comment' : '') + '" type="button" data-action="toggle-comment" aria-expanded="' + (has ? 'true' : 'false') + '" title="Комментарий" aria-label="Комментарий">✎</button>';
+  }
+  function commentFieldHtml(item, scope) {
+    var text = item && item.comment ? String(item.comment) : '';
+    return '<div class="node-comment-wrap"><textarea class="input node-comment" data-comment data-comment-scope="' + esc(scope) + '" rows="2" maxlength="4000" placeholder="Комментарий: что сделано, детали, замечания…" aria-label="Комментарий"' + (text ? '' : ' hidden') + '>' + esc(text) + '</textarea></div>';
+  }
+  function teamDetailsHtml(team, scope, taskId, subId) {
+    var count = Array.isArray(team) ? team.length : 0;
+    return '<details class="team-details"><summary>Кто ещё работал' + (count ? ' · ' + count : '') + '</summary>' + teamBlockHtml(team, scope, taskId, subId) + '</details>';
+  }
+
   function expenseRowHtml(item) {
     var tariffs = currentReport && Array.isArray(currentReport.tariffs) ? currentReport.tariffs : [];
-    var isToken = Core.isTokenUnit(item.unit);
+    var svc = item.serviceId ? findService(item.serviceId) : null;
+    var isToken = Core.isTokenUnit(item.unit) || !!item.serviceId;
     var sum = Core.itemMoney(item, tariffs);
     var tariffLine = '';
-    if (isToken) {
+    if (isToken && !item.serviceId && (tariffs.length || item.tariffId)) {
       var tariff = findTariff(item.tariffId);
       var rateText = tariff ? tariffRateText(tariff) : 'Выберите пакет — цена подставится сама';
       var options = '<option value="">— без пакета —</option>' + tariffs.map(function (t) {
         return '<option value="' + esc(t.id) + '"' + (String(t.id) === String(item.tariffId) ? ' selected' : '') + '>' + esc(t.name || 'Пакет') + ' · ' + fmtNum(t.tokens) + ' ток · ' + fmtMoney(t.price) + '</option>';
       }).join('');
-      tariffLine = '<div class="expense-tariff-line"><label class="expense-tariff-label">Пакет токенов<select class="select expense-tariff" data-expense-field="tariffId" aria-label="Пакет токенов для этой строки">' + options + '</select></label><span class="expense-tariff-rate">' + esc(rateText) + '</span></div>';
+      tariffLine = '<div class="expense-tariff-line"><label class="expense-tariff-label">Старый пакет<select class="select expense-tariff" data-expense-field="tariffId" aria-label="Пакет токенов для этой строки">' + options + '</select></label><span class="expense-tariff-rate">' + esc(rateText) + '</span></div>';
     }
+    var services = servicesStore && Array.isArray(servicesStore.services) ? servicesStore.services : [];
+    var serviceOpts = '<option value="">— без сервиса —</option>' + services.map(function (s) {
+      var rate = serviceRateFor(s);
+      return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(item.serviceId) ? ' selected' : '') + '>' + esc(s.name || 'Сервис') + (rate === null ? ' · нет покупок' : '') + '</option>';
+    }).join('');
+    var svcInfo = svc ? serviceInfoText(svc) : (services.length ? 'Выберите сервис — токены посчитаются по покупкам' : 'Сервисов пока нет — добавьте покупки в разделе «Сервисы»');
+    var serviceLine = '<div class="expense-service-line"><label class="expense-service-label"><span>Сервис / тариф</span><select class="select expense-service" data-expense-field="serviceId" aria-label="Сервис для расчёта расхода">' + serviceOpts + '</select></label><span class="expense-service-rate">' + esc(svcInfo) + '</span><a class="expense-service-link" href="services.html">Сервисы →</a></div>';
     return '<div class="expense-row' + (isToken ? ' is-token has-tariff' : '') + '" data-expense-id="' + esc(item.id) + '">' +
       '<input class="input expense-name" type="text" data-expense-field="name" value="' + esc(item.name || '') + '" placeholder="Например, токены или реквизит" maxlength="200" aria-label="Название расхода" autocomplete="off">' +
       '<input class="input expense-qty" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="expense" data-expense-field="qty" value="' + esc(plainNum(item.qty)) + '" placeholder="Кол-во" aria-label="Количество" title="Количество">' +
       '<input class="input expense-unit" type="text" data-expense-field="unit" value="' + esc(item.unit || '') + '" placeholder="ед." maxlength="24" aria-label="Единица измерения" title="Единица: шт, токенов, символов, минут…">' +
-      '<span class="input-unit expense-price-wrap"><input class="input calc-input expense-price' + (item.autoPrice ? ' is-auto' : '') + '" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="expense" data-expense-field="price" value="' + esc(plainNum(item.price)) + '" placeholder="Цена" aria-label="Цена за единицу" title="' + (item.autoPrice ? 'Цена по тарифу пакета — можно изменить вручную' : 'Цена за единицу') + '"><span class="unit" aria-hidden="true">₽</span></span>' +
+      '<span class="input-unit expense-price-wrap"><input class="input calc-input expense-price' + (item.autoPrice ? ' is-auto' : '') + '" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="expense" data-expense-field="price" value="' + esc(plainNum(item.price)) + '" placeholder="Цена" aria-label="Цена за единицу" title="' + (item.autoPrice ? 'Цена по сервису или тарифу — можно изменить вручную' : 'Цена за единицу') + '"><span class="unit" aria-hidden="true">₽</span></span>' +
       '<output class="expense-sum" data-expense-sum aria-label="Сумма строки">' + fmtMoney2(sum) + '</output>' +
       '<button class="icon-btn expense-remove" type="button" data-action="remove-expense" aria-label="Убрать расход" title="Убрать расход">×</button>' +
+      serviceLine +
       tariffLine +
     '</div>';
   }
@@ -488,19 +547,15 @@ function persistNow() {
     var templates = window.PricingTemplates.read(localStorage).expenses.filter(function (item) { return item && item.id && item.name; });
     var templateOptions = templates.map(function (item) { return '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>'; }).join('');
     var attrs = ' data-expenses-block data-expenses-scope="' + esc(scope) + '"' + (taskId ? ' data-task-id="' + esc(taskId) + '"' : '') + (subId ? ' data-sub-id="' + esc(subId) + '"' : '');
-    var title = scope === 'project' ? 'Общие расходы проекта' : (scope === 'task' ? 'Расходы задачи' : 'Расходы подзадачи');
-    var lead = scope === 'project'
-      ? 'Токены, подписки, реквизит и другие траты, которые относятся ко всему проекту сразу. Они добавятся к общей сумме.'
-      : (scope === 'task' ? 'Токены, реквизит, подписки — каждая трата отдельной строкой. Сумма добавится к итогу задачи.' : 'Отдельные траты на эту подзадачу. Сумма добавится к её итогу.');
-    var empty = scope === 'project' ? 'Пока нет общих расходов. Нажмите «+ Расход», если трата относится ко всему проекту.' : (scope === 'task' ? 'Пока нет расходов по задаче. Нажмите «+ Расход», чтобы добавить первую строку.' : 'Пока нет расходов по подзадаче. Нажмите «+ Расход», чтобы добавить первую строку.');
-    var heading = scope === 'project' ? 'h3' : 'h4';
-    var totalLabel = scope === 'project' ? 'Общие расходы' : 'По строкам';
+    var title = scope === 'project' ? 'Общие расходы проекта' : 'Расходы';
+    var empty = 'Пока пусто — добавьте трату.';
+    var addLabel = scope === 'project' ? '+ Общий расход' : '+ Расход';
     return '<div class="fact-expenses' + (scope === 'project' ? ' fact-expenses-general' : '') + '"' + attrs + '>' +
-      '<div class="expenses-head"><div class="expenses-title">' + (scope === 'project' ? '<p class="expenses-kicker">Весь проект</p>' : '') + '<' + heading + '>' + title + '</' + heading + '><p class="expenses-lead">' + lead + '</p></div>' +
-      '<div class="expenses-lines-total"><span>' + totalLabel + '</span><strong data-expenses-lines-total>' + fmtMoney2(Core.expenseItemsSum(items, currentReport ? currentReport.tariffs : [])) + '</strong></div></div>' +
+      '<div class="expenses-head"><h4 class="expenses-title">' + title + '</h4>' +
+      '<div class="expenses-lines-total"><span>По строкам</span><strong data-expenses-lines-total>' + fmtMoney2(Core.expenseItemsSum(items, currentReport ? currentReport.tariffs : [])) + '</strong></div></div>' +
       '<div class="expense-lines" data-expense-lines>' + items.map(expenseRowHtml).join('') + '</div>' +
       '<p class="expense-empty" data-expense-empty' + (items.length ? ' hidden' : '') + '>' + empty + '</p>' +
-      '<div class="expenses-foot"><button class="btn btn-ghost btn-small expense-add-btn" type="button" data-action="add-expense">+ Расход</button><label>Из шаблона <select class="select" data-template-expense aria-label="Добавить расход из шаблона"><option value="">Выбрать расход</option>' + templateOptions + '</select></label><a href="templates.html">Шаблоны и тарифы</a><span class="expenses-foot-note">Сумма строки = количество × цена</span></div>' +
+      '<div class="expenses-foot"><button class="btn btn-ghost btn-small expense-add-btn" type="button" data-action="add-expense">' + addLabel + '</button><label class="expense-template-label">Из шаблона <select class="select" data-template-expense aria-label="Добавить расход из шаблона"><option value="">Выбрать</option>' + templateOptions + '</select></label><a class="expense-templates-link" href="templates.html">Шаблоны</a></div>' +
     '</div>';
   }
   function actualFieldsHtml(scope, taskId, subId, node, compact) {
@@ -509,10 +564,10 @@ function persistNow() {
     var expenses = node && node.actualExpenses !== null && node.actualExpenses !== undefined ? plainNum(node.actualExpenses) : '';
     var revisions = scope === 'project' && node && node.actualRevisions !== null && node.actualRevisions !== undefined ? plainNum(node.actualRevisions) : '';
     return '<div class="actual-grid' + (compact ? ' actual-grid-compact' : '') + (scope === 'project' ? ' actual-grid-project' : '') + '">' +
-      '<label class="actual-field"><span class="actual-label">Сколько часов ушло</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="hours" data-actual-field="hours"' + attrs + ' value="' + esc(hours) + '" placeholder="—"><span class="unit" aria-hidden="true">ч</span></span></label>' +
-      '<label class="actual-field" title="Заменит расходы нижних строк; добавленные строки расходов останутся сверху."><span class="actual-label">Сумма без разбивки</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="expenses" data-actual-field="expenses"' + attrs + ' value="' + esc(expenses) + '" placeholder="—"><span class="unit" aria-hidden="true">₽</span></span></label>' +
-      '<div class="actual-field actual-field-total"><span class="actual-label">Сколько всего потратил</span><output class="actual-total" data-actual-total' + attrs + ' aria-live="polite">—</output></div>' +
-      (scope === 'project' ? '<label class="actual-field actual-field-revisions"><span class="actual-label">Правки и итерации</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="revisions" data-actual-field="revisions"' + attrs + ' value="' + esc(revisions) + '" placeholder="—"><span class="unit" aria-hidden="true">круг</span></span></label>' : '') +
+      '<label class="actual-field"><span class="actual-label">Часов ушло</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="hours" data-actual-field="hours"' + attrs + ' value="' + esc(hours) + '" placeholder="—"><span class="unit" aria-hidden="true">ч</span></span></label>' +
+      '<label class="actual-field" title="Заменит расходы нижних строк; добавленные строки расходов останутся сверху."><span class="actual-label">Сумма без строк</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="expenses" data-actual-field="expenses"' + attrs + ' value="' + esc(expenses) + '" placeholder="—"><span class="unit" aria-hidden="true">₽</span></span></label>' +
+      '<div class="actual-field actual-field-total"><span class="actual-label">Всего потрачено</span><output class="actual-total" data-actual-total' + attrs + ' aria-live="polite">—</output></div>' +
+      (scope === 'project' ? '<label class="actual-field actual-field-revisions"><span class="actual-label">Правки, кругов</span><span class="input-unit"><input class="input calc-input actual-input" type="text" inputmode="decimal" autocomplete="off" data-calc="1" data-kind="revisions" data-actual-field="revisions"' + attrs + ' value="' + esc(revisions) + '" placeholder="—"><span class="unit" aria-hidden="true">круг</span></span></label>' : '') +
     '</div>';
   }
   function rollupHtml(scope, taskId, canReset) {
@@ -557,17 +612,18 @@ function persistNow() {
         '<label class="sub-extra-field"><span class="actual-label">Ответственный</span><input class="input" type="text" data-sub-field="responsible" value="' + esc(state.responsible || '') + '" placeholder="' + esc(SELF_NAME) + ' (вы)" maxlength="160" aria-label="Ответственный за подзадачу" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="peopleSuggest" aria-haspopup="listbox"></label>' +
         '<label class="sub-extra-field sub-extra-percent"><span class="actual-label">Доля ответственного, %</span><span class="input-unit"><input class="input calc-input" type="text" inputmode="decimal" data-calc="1" data-kind="percent" data-sub-field="responsiblePercent" value="' + esc(percent > 0 ? plainNum(percent) : '0') + '" placeholder="' + plainNum(autoPercent) + '" aria-label="Доля ответственного в процентах"><span class="unit" aria-hidden="true">%</span></span></label>' +
       '</div>' +
-      '<p class="sub-share-help">Доля указана для учёта. Выплаты другим исполнителям добавьте в блоке «Кто ещё работал».</p>' +
     '</div>';
   }
   function subtaskHtml(t, s, rs, share) {
+    rs = rs || { team: [], expenseItems: [] };
     return '<div class="fact-sub" data-node="sub" data-task-id="' + esc(t.id) + '" data-sub-id="' + esc(s.id) + '">' +
-      '<header class="sub-head"><div class="sub-title"><h4>' + esc(s.name || 'Подзадача') + '</h4><p>' + esc(subPlanText(s)) + '</p></div><div class="sub-head-side">' + subKindLabel(rs && rs.kind) + '<span class="plan-share">Доля цены: ' + fmtMoney2(share) + '</span></div></header>' +
-      '<label class="report-name-field">Название подзадачи<input class="input" data-record-name="sub" value="' + esc(s.name || '') + '" maxlength="200" autocomplete="off"></label>' +
-      subExtraHtml(t, s, rs) +
+      '<header class="sub-head"><div class="sub-title"><div class="node-title-line"><h4>' + esc(s.name || 'Подзадача') + '</h4>' + commentButtonHtml(rs) + '</div><p>' + esc(subPlanText(s)) + '</p></div><div class="sub-head-side">' + subKindLabel(rs.kind) + '<span class="plan-share">Доля: ' + fmtMoney2(share) + '</span></div></header>' +
+      commentFieldHtml(rs, 'sub') +
+      '<details class="report-name-details"><summary>Переименовать</summary><label class="report-name-field">Название подзадачи<input class="input" data-record-name="sub" value="' + esc(s.name || '') + '" maxlength="200" autocomplete="off"></label></details>' +
+      '<details class="sub-extra-details"><summary>Что сделано · тип · ответственный</summary>' + subExtraHtml(t, s, rs) + '</details>' +
       actualFieldsHtml('sub', t.id, s.id, rs, true) +
       expenseBlockHtml('sub', t.id, s.id, rs) +
-      teamBlockHtml(rs && rs.team, 'sub', t.id, s.id) +
+      teamDetailsHtml(rs.team, 'sub', t.id, s.id) +
     '</div>';
   }
   function taskHtml(t, index, rt, p, share, sharesObj, report) {
@@ -579,16 +635,17 @@ function persistNow() {
     }).join('');
     var collapsed = rt.collapsed;
     return '<article class="fact-node fact-node-task' + (collapsed ? ' is-collapsed' : '') + '" data-node="task" data-task-id="' + esc(t.id) + '">' +
-      '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Задача ' + String(index + 1).padStart(2, '0') + '</p><h3>' + esc(t.name || 'Задача без названия') + '</h3></div>' +
-      '<div class="node-plan"><span>' + esc(taskPlanText(t, p)) + '</span><span class="plan-share">Доля цены: ' + fmtMoney2(share) + '</span></div>' +
+      '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Задача ' + String(index + 1).padStart(2, '0') + '</p><div class="node-title-line"><h3>' + esc(t.name || 'Задача без названия') + '</h3>' + commentButtonHtml(rt) + '</div></div>' +
+      '<div class="node-plan"><span>' + esc(taskPlanText(t, p)) + '</span><span class="plan-share">Доля: ' + fmtMoney2(share) + '</span></div>' +
       '<button class="icon-btn node-collapse" type="button" data-action="toggle-task" data-task-id="' + esc(t.id) + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-label="' + (collapsed ? 'Развернуть задачу' : 'Свернуть задачу') + '"><span class="node-chevron" aria-hidden="true"></span></button>' +
       '</header>' +
       '<div class="node-body">' +
-        '<label class="report-name-field">Название задачи<input class="input" data-record-name="task" value="' + esc(t.name || '') + '" maxlength="200" autocomplete="off"></label>' +
+        commentFieldHtml(rt, 'task') +
+        '<details class="report-name-details"><summary>Переименовать</summary><label class="report-name-field">Название задачи<input class="input" data-record-name="task" value="' + esc(t.name || '') + '" maxlength="200" autocomplete="off"></label></details>' +
         actualFieldsHtml('task', t.id, null, rt, false) +
         rollupHtml('task', t.id, subs.length > 0) +
         expenseBlockHtml('task', t.id, null, rt) +
-        teamBlockHtml(rt.team, 'task', t.id, null) +
+        teamDetailsHtml(rt.team, 'task', t.id, null) +
         (subs.length ? '<div class="subtask-list">' + subsHtml + '</div>' : '') +
         '<button class="btn btn-ghost btn-small report-add-sub" type="button" data-action="add-subtask" data-task-id="' + esc(t.id) + '">+ Подзадача</button>' +
       '</div>' +
@@ -608,7 +665,7 @@ function persistNow() {
         '<p class="report-planned-executors">Исполнители по плану: ' + plannedPeople.map(esc).join(' · ') + '. Имена не влияют на выплаты.</p>' +
         actualFieldsHtml('project', null, null, report, false) +
         rollupHtml('project', null, tasks.length > 0) +
-        teamBlockHtml(report.team, 'project', null, null) +
+        teamDetailsHtml(report.team, 'project', null, null) +
       '</div>' +
     '</article>';
     var tasksHtml = tasks.map(function (t, i) {
@@ -649,23 +706,13 @@ function persistNow() {
       var hasOwn = ownHours || ownExp;
       var text = '';
       if (hasOwn) {
-        var parts = [];
-        if (ownHours) parts.push('часы — вручную, ' + fmtHours(node.hours.value));
-        else if (node.hours.autoKnown) parts.push('часы — по ' + childWord + ', ' + fmtHours(node.hours.auto));
-        else parts.push('часы не заполнены');
-        parts.push('расходы — ' + rollupExpenseText(node, childWord));
-        text = 'В итогах: ' + parts.join('; ') + '.';
-        if (node.hours.autoKnown || node.expenses.autoKnown) text += ' Ручные поля заменяют итог по ' + childWord + '; строки расходов прибавляются сверху.';
-        else if (hasItems) text += ' Строки расходов уже учтены в итоге.';
+        text = 'Итог: ' + (node.hours.value !== null && node.hours.value !== undefined ? fmtHours(node.hours.value) : 'часы не заполнены') + ' · расходы ' + fmtMoney2(node.expenses.value === null || node.expenses.value === undefined ? 0 : node.expenses.value);
       } else if (autoAny) {
-        var autoParts = [];
-        autoParts.push('часы — ' + (node.hours.autoKnown ? fmtHours(node.hours.auto) : 'не заполнено'));
-        autoParts.push('расходы — ' + rollupExpenseText(node, childWord));
-        text = 'Можно не заполнять: по ' + childWord + ' уже ' + autoParts.join(', ') + '.';
+        text = 'Собрано по ' + childWord + ': ' + (node.hours.autoKnown ? fmtHours(node.hours.auto) : 'часы —') + ' · ' + rollupExpenseText(node, childWord);
       } else if (scope === 'project' && !Core.getProjectTasks(currentRecord).length) {
-        text = 'Заказ без задач: заполните общий итог по времени и тратам, если он известен.';
+        text = 'Заказ без задач: заполните общие часы и траты, если они известны.';
       } else {
-        text = 'Можно не заполнять, пока нет данных: сумма соберётся из ' + childWord + ' ниже.';
+        text = 'Заполните факт ниже — можно не всё.';
       }
       var p = line.querySelector('.actual-rollup'); if (p) p.textContent = text;
       var btn = line.querySelector('.rollup-reset'); if (btn) btn.hidden = !(hasOwn && (node.hours.autoKnown || node.expenses.autoKnown));
@@ -714,6 +761,18 @@ function persistNow() {
         for (var i = 0; i < items.length; i++) if (String(items[i].id) === String(id)) { item = items[i]; break; }
         var out = row.querySelector('[data-expense-sum]');
         if (out) out.textContent = fmtMoney2(item ? Core.itemMoney(item, currentReport && Array.isArray(currentReport.tariffs) ? currentReport.tariffs : []) : 0);
+        if (item) {
+          var rateHint = row.querySelector('.expense-service-rate');
+          if (rateHint && item.serviceId) {
+            var svcForHint = findService(item.serviceId);
+            if (svcForHint) rateHint.textContent = item.autoPrice ? serviceInfoText(svcForHint) : 'Цена изменена вручную';
+          }
+          var priceInput = row.querySelector('[data-expense-field="price"]');
+          if (priceInput && item.autoPrice && document.activeElement !== priceInput) {
+            priceInput.value = plainNum(item.price);
+            priceInput.classList.add('is-auto');
+          }
+        }
       });
     });
   }
@@ -985,6 +1044,7 @@ function updateComputedUI() {
   }
   function renderPage() {
     history = readHistory();
+    refreshServicesStore();
     renderPeopleDirectory();
     closePeopleMenu();
     // Если заказ удалили в другой вкладке, не храним его отчёт как осиротевшую запись.
@@ -1003,6 +1063,7 @@ function updateComputedUI() {
     var saved = reportsMap[currentRecord.id];
     currentRecord = window.PricingVersions.withReportTasks(currentRecord, saved);
     currentReport = saved && typeof saved === 'object' ? Core.normalizeReport(saved, currentRecord) : Core.createDefaultReport(currentRecord);
+    var pricesChanged = Core.applyServicePrices ? Core.applyServicePrices(currentReport, servicesStore) : false;
     els.includeTeamToggle.checked = currentReport.teamPricingMode === 'client';
     updateRecordMeta(currentRecord);
     els.reportTree.innerHTML = buildTree(currentRecord, currentReport);
@@ -1010,7 +1071,7 @@ function updateComputedUI() {
     renderBottom();
     if (els.addTaskBtn) els.addTaskBtn.hidden = false;
     updateComputedUI();
-    setStatus('Хранится в браузере');
+    if (pricesChanged) scheduleSave(); else setStatus('Хранится в браузере');
   }
   function selectedFromQuery() {
     try { return new URLSearchParams(window.location.search).get('record') || ''; } catch (e) { return ''; }
@@ -1081,7 +1142,7 @@ function updateComputedUI() {
       var ectx = expenseContext(btn); if (!ectx) return;
       var enode = expenseNodeFor(ectx.scope, ectx.taskId, ectx.subId); if (!enode) return;
       if (!Array.isArray(enode.expenseItems)) enode.expenseItems = [];
-      var item = { id: Core.uid('expense'), name: '', qty: 1, unit: 'шт', price: 0, tariffId: null, autoPrice: false };
+      var item = { id: Core.uid('expense'), name: '', qty: 1, unit: 'шт', price: 0, tariffId: null, autoPrice: false, serviceId: '' };
       enode.expenseItems.push(item);
       var lines = ectx.block.querySelector('[data-expense-lines]');
       if (lines) lines.insertAdjacentHTML('beforeend', expenseRowHtml(item));
@@ -1112,8 +1173,18 @@ function updateComputedUI() {
       scheduleSave();
       return;
     }
+    if (action === 'toggle-comment') {
+      var cwrap = btn.closest('[data-node]');
+      var cfield = cwrap ? cwrap.querySelector('.node-comment') : null;
+      if (!cfield) return;
+      cfield.hidden = !cfield.hidden;
+      btn.setAttribute('aria-expanded', cfield.hidden ? 'false' : 'true');
+      if (!cfield.hidden) cfield.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'clear-overrides') {
       var scope = btn.getAttribute('data-scope') || 'project', taskId = btn.getAttribute('data-task-id') || null;
+
       var node = scope === 'project' ? currentReport : currentReport.tasks[taskId];
       if (!node) return;
       node.actualHours = null; node.actualExpenses = null;
@@ -1129,6 +1200,19 @@ function updateComputedUI() {
   }
   function onReportInput(e) {
     var t = e.target; if (!t || !t.matches || !currentReport) return;
+    if (t.hasAttribute('data-comment')) {
+      var cscope = t.getAttribute('data-comment-scope') || 'task';
+      var cwrap = t.closest('[data-node]');
+      var ctaskId = cwrap ? cwrap.getAttribute('data-task-id') : '';
+      var csubId = cwrap ? cwrap.getAttribute('data-sub-id') : '';
+      var cnode = cscope === 'sub' && currentReport.tasks[ctaskId] ? currentReport.tasks[ctaskId].subs[csubId] : currentReport.tasks[ctaskId];
+      if (!cnode) return;
+      cnode.comment = t.value.slice(0, 4000);
+      var cbtn = cwrap.querySelector('.node-comment-btn');
+      if (cbtn) cbtn.classList.toggle('has-comment', !!t.value.trim());
+      scheduleSave();
+      return;
+    }
     if (t.hasAttribute('data-record-name')) {
       var wrap = t.closest('[data-node]'), nodeType = t.getAttribute('data-record-name');
       var taskId = wrap && wrap.getAttribute('data-task-id');
@@ -1162,6 +1246,7 @@ function updateComputedUI() {
         var wasToken = expense.row.classList.contains('is-token');
         var nowToken = Core.isTokenUnit(expense.item.unit);
         if (wasToken !== nowToken) {
+          if (!nowToken && expense.item.serviceId) { expense.item.serviceId = ''; expense.item.autoPrice = false; }
           var wasActive = document.activeElement === t;
           expense.row.outerHTML = expenseRowHtml(expense.item);
           var rerendered = document.querySelector('.expense-row[data-expense-id="' + String(expense.item.id).replace(/"/g, '\\"') + '"]');
@@ -1171,8 +1256,25 @@ function updateComputedUI() {
           }
         }
       }
+      else if (ef === 'serviceId') {
+        expense.item.serviceId = t.value || '';
+        if (expense.item.serviceId) {
+          var chosenService = findService(expense.item.serviceId);
+          if (chosenService) {
+            expense.item.tariffId = null;
+            if (!expense.item.name) expense.item.name = chosenService.name || '';
+            applyServicePrice(expense.item);
+          }
+          expense.row.outerHTML = expenseRowHtml(expense.item);
+          var rerenderedRow = document.querySelector('.expense-row[data-expense-id="' + String(expense.item.id).replace(/"/g, '\\"') + '"]');
+          if (rerenderedRow) { var svcSel = rerenderedRow.querySelector('[data-expense-field="serviceId"]'); if (svcSel) svcSel.focus(); }
+        } else {
+          expense.item.autoPrice = false;
+        }
+      }
       else if (ef === 'tariffId') {
         expense.item.tariffId = t.value || null;
+
         var rateNote = expense.row.querySelector('.expense-tariff-rate');
         if (t.value && applyTariffPrice(expense.item)) {
           var autoPriceInput = expense.row.querySelector('[data-expense-field="price"]');
@@ -1188,6 +1290,8 @@ function updateComputedUI() {
           expense.item.autoPrice = false;
           t.classList.remove('is-auto');
           t.removeAttribute('title');
+          var serviceRateNote = expense.row.querySelector('.expense-service-rate');
+          if (expense.item.serviceId && serviceRateNote) serviceRateNote.textContent = 'Цена изменена вручную';
         }
       }
       updateComputedUI(); scheduleSave(); return;
@@ -1228,7 +1332,7 @@ function updateComputedUI() {
     var ctx = expenseContext(select), node = ctx && expenseNodeFor(ctx.scope, ctx.taskId, ctx.subId);
     if (!template || !node) return;
     if (!Array.isArray(node.expenseItems)) node.expenseItems = [];
-    var item = { id: Core.uid('expense'), name: String(template.name || ''), qty: Math.max(0, Core.num(template.qty)), unit: String(template.unit || 'шт'), price: Math.max(0, Core.num(template.price)), tariffId: '', autoPrice: false };
+    var item = { id: Core.uid('expense'), name: String(template.name || ''), qty: Math.max(0, Core.num(template.qty)), unit: String(template.unit || 'шт'), price: Math.max(0, Core.num(template.price)), tariffId: '', autoPrice: false, serviceId: '' };
     node.expenseItems.push(item);
     var lines = ctx.block.querySelector('[data-expense-lines]');
     if (lines) lines.insertAdjacentHTML('beforeend', expenseRowHtml(item));
@@ -1324,6 +1428,18 @@ function updateComputedUI() {
     els.printBtn.addEventListener('click', function () { flushSave(); window.print(); });
     var eventRoots = [els.reportRoot];
     if (els.generalExpenses && !els.reportRoot.contains(els.generalExpenses)) eventRoots.push(els.generalExpenses);
+    var printOpenedDetails = [];
+    window.addEventListener('beforeprint', function () {
+      printOpenedDetails = [];
+      eventRoots.forEach(function (root) {
+        if (!root) return;
+        all('details:not([open])', root).forEach(function (d) { d.open = true; printOpenedDetails.push(d); });
+      });
+    });
+    window.addEventListener('afterprint', function () {
+      printOpenedDetails.forEach(function (d) { d.open = false; });
+      printOpenedDetails = [];
+    });
     eventRoots.forEach(function (root) {
       if (!root) return;
       root.addEventListener('click', onReportClick);
@@ -1377,6 +1493,8 @@ function updateComputedUI() {
         reportsMap = readReports(); renderPage();
       } else if (window.PricingTemplates && e.key === window.PricingTemplates.KEY) {
         flushSave(); renderPage();
+      } else if (window.PricingServices && e.key === window.PricingServices.KEY) {
+        flushSave(); refreshServicesStore(); renderPage();
       } else if (e.key === PEOPLE_KEY) {
         peopleStore = readPeopleStore(); renderPeopleDirectory();
         if (activeNameInput) openPeopleMenu(activeNameInput);

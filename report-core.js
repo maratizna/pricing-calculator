@@ -40,6 +40,7 @@
         unit: String(e.unit === undefined || e.unit === null ? (hasQty ? 'шт' : '₽') : e.unit).slice(0, 24) || 'шт',
         price: Math.max(0, num(hasQty ? e.price : e.amount)),
         tariffId: String(e.tariffId === undefined || e.tariffId === null ? '' : e.tariffId).slice(0, 80),
+        serviceId: String(e.serviceId === undefined || e.serviceId === null ? '' : e.serviceId).slice(0, 80),
         autoPrice: !!e.autoPrice
       };
     });
@@ -176,6 +177,7 @@
       expenseItems: normalizeExpenseItems(rs.expenseItems),
       team: normalizeTeam(rs.team),
       kind: rs && (rs.kind === 'fix' || rs.kind === 'add') ? rs.kind : 'work',
+      comment: rs && rs.comment !== undefined && rs.comment !== null ? String(rs.comment).slice(0, 4000) : '',
       done: rs && rs.done !== undefined && rs.done !== null ? String(rs.done).slice(0, 500) : '',
       responsible: rs && rs.responsible !== undefined && rs.responsible !== null ? String(rs.responsible).slice(0, 160) : '',
       responsiblePercent: rs && rs.responsiblePercent !== null && rs.responsiblePercent !== undefined && rs.responsiblePercent !== '' ? clamp(num(rs.responsiblePercent), 0, 100) : null
@@ -189,6 +191,30 @@
       }
     });
     return items;
+  }
+  // Автоцены строк-сервисов: qty = токены, price = цена токена по сервису (средняя/последняя).
+  function applyServicePrices(report, store) {
+    if (!report || !store) return false;
+    var Services = null;
+    try { Services = (typeof global !== 'undefined' ? global : window).PricingServices; } catch (e) { Services = null; }
+    if (!Services) return false;
+    var changed = false;
+    function walk(items) {
+      (Array.isArray(items) ? items : []).forEach(function (item) {
+        if (!item || !item.serviceId || !item.autoPrice) return;
+        var svc = Services.find(store, item.serviceId);
+        if (!svc) return;
+        var rate = Services.priceFor(svc, store);
+        if (rate !== null && rate !== undefined && Math.abs(num(item.price) - rate) > 1e-12) { item.price = rate; changed = true; }
+      });
+    }
+    walk(report.expenseItems);
+    Object.keys(report.tasks || {}).forEach(function (tid) {
+      var rt = report.tasks[tid] || {};
+      walk(rt.expenseItems);
+      Object.keys(rt.subs || {}).forEach(function (sid) { walk(rt.subs[sid] && rt.subs[sid].expenseItems); });
+    });
+    return changed;
   }
   function normalizeReport(raw, record) {
     raw = raw && typeof raw === 'object' ? raw : {};
@@ -209,6 +235,7 @@
         actualExpenses: nullableActual(rt.actualExpenses),
         expenseItems: applyAutoPrices(normalizeExpenseItems(rt.expenseItems), tariffs),
         team: normalizeTeam(rt.team),
+        comment: rt.comment !== undefined && rt.comment !== null ? String(rt.comment).slice(0, 4000) : '',
         subs: subs,
         collapsed: !!rt.collapsed
       };
@@ -428,7 +455,7 @@
     isTokenUnit: isTokenUnit, normalizeExpenseItems: normalizeExpenseItems, expenseItemsSum: expenseItemsSum,
     normalizeTariffs: normalizeTariffs, tariffRate: tariffRate, lineMoney: lineMoney, itemMoney: itemMoney,
     plannedTask: plannedTask, plannedSummary: plannedSummary, shares: shares, normalizeTeam: normalizeTeam,
-    normalizeReport: normalizeReport, createDefaultReport: createDefaultReport, extraExpensesSum: extraExpensesSum,
+    normalizeReport: normalizeReport, createDefaultReport: createDefaultReport, extraExpensesSum: extraExpensesSum, applyServicePrices: applyServicePrices,
     addExpenseItems: addExpenseItems,
     percentOver: percentOver, getTeam: getTeam, baseFor: baseFor, computeReport: computeReport
   };

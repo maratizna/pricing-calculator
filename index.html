@@ -6,13 +6,14 @@
 <title>Калькулятор цен — подработки и услуги</title>
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
 <link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="app.css?v=20261223-versions1">
+<link rel="stylesheet" href="app.css?v=20261223-final1">
 <script src="calendar-data.js" defer></script>
 <script src="people-core.js" defer></script>
-<script src="report-core.js?v=20261223-versions1" defer></script>
+<script src="report-core.js?v=20261223-final1" defer></script>
 <script src="order-versions.js?v=20261223-versions1" defer></script>
 <script src="templates-core.js?v=20261223-templates1" defer></script>
-<script src="app.js?v=20261223-versions1" defer></script>
+<script src="services-core.js?v=20261223-services1" defer></script>
+<script src="app.js?v=20261223-final1" defer></script>
 </head>
 <body>
 
@@ -23,10 +24,11 @@
   </div>
   <nav class="topnav" aria-label="Разделы страницы">
     <a href="#calc">Расчёт</a>
-    <a href="#history">История</a>
+    <a href="history.html">История</a>
     <a href="calendar.html">Календарь</a>
     <a href="timer.html">Таймер</a>
     <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Отчёт</a>
+    <a href="services.html">Сервисы</a>
     <a href="templates.html">Шаблоны</a>
     <a href="#formula">Формула</a>
   </nav>
@@ -97,7 +99,7 @@
   </section>
 
   <nav class="hero-jump" aria-label="Перейти к разделам">
-    <a href="#history">История и оплаты ↓</a>
+    <a href="history.html">История и оплаты ↓</a>
     <a href="timer.html">Таймер →</a>
     <a href="report.html">Отчёт по факту →</a>
     <a href="#formula">Как считается цена ↓</a>
@@ -521,9 +523,10 @@
     <p class="empty" id="historyEmpty">Здесь появятся сохранённые заказы. Сохраняйте каждый расчёт — так видно, сколько вы берёте на самом деле.</p>
   </section>
 
-  <section class="card formula-card" id="formula" data-card="formula">
+  <section class="card formula-card" id="formula" data-card="formula" role="dialog" aria-modal="true" aria-labelledby="formulaTitle">
+    <button class="pin-close formula-pin-close" type="button" data-pin-close aria-label="Закрыть формулу">×</button>
     <header class="card-head">
-      <h2>Как считается цена</h2>
+      <h2 id="formulaTitle">Как считается цена</h2>
       <p class="card-note">10 шагов с вашими числами — нажмите на значение, чтобы изменить</p>
       <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
     </header>
@@ -579,6 +582,34 @@
   </div>
   <button class="btn btn-primary btn-small" type="button" id="mobileSaveBtn">Сохранить</button>
 </div>
+
+<div class="pin-dock" id="pinDock" role="group" aria-label="Закреплённые инструменты">
+  <button class="pin-dock-btn" id="pinFormulaBtn" type="button" data-pin-open="formula" aria-controls="formula" aria-expanded="false">
+    <span class="pin-dock-glyph" aria-hidden="true">ƒ</span><span>Формула</span>
+  </button>
+  <button class="pin-dock-btn" id="pinTemplatesBtn" type="button" data-pin-open="templates" aria-controls="pinTemplates" aria-expanded="false">
+    <span class="pin-dock-glyph" aria-hidden="true">≡</span><span>Шаблоны</span>
+  </button>
+</div>
+<div class="pin-backdrop" id="pinBackdrop" hidden></div>
+<section class="pin-panel" id="pinTemplates" role="dialog" aria-modal="true" aria-labelledby="pinTemplatesTitle" hidden>
+  <header class="pin-panel-head">
+    <div>
+      <p class="kicker">Закреплено</p>
+      <h2 id="pinTemplatesTitle">Шаблоны под рукой</h2>
+    </div>
+    <button class="pin-close" type="button" data-pin-close aria-label="Закрыть шаблоны">×</button>
+  </header>
+  <p class="pin-panel-note">Шаблон услуги заменит текущие поля, задачи и расходы. Шаблон расхода добавит строку в текущий расчёт.</p>
+  <h3>Услуги</h3>
+  <div class="pin-template-list" id="pinServiceTemplates"></div>
+  <h3>Расходы</h3>
+  <div class="pin-template-list" id="pinExpenseTemplates"></div>
+  <div class="pin-panel-foot">
+    <a class="btn btn-ghost btn-small" href="templates.html">Редактировать шаблоны →</a>
+    <a class="btn btn-ghost btn-small" href="services.html">Сервисы и токены →</a>
+  </div>
+</section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

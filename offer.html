@@ -399,7 +399,7 @@
     <button class="btn btn-primary" type="button" id="printBtn">Печать / PDF</button>
   </div>
 </div>
-<div class="png-options"><label><input type="checkbox" id="pngDetails"> Добавить в PNG название заказа, состав и условия</label></div>
+<div class="png-options">В PNG входят состав работ, условия, что включено в стоимость, исполнитель и контакты. Срок действия сметы в PNG не выводится.</div>
 
 <main class="sheet" id="sheet" aria-labelledby="clientName">
   <header class="doc-head">
@@ -697,39 +697,179 @@
   if (copyBtn) copyBtn.addEventListener('click', copyLink);
 
   // PNG создаётся локально из данных клиентской сметы; внутренние суммы не используются.
+  var PNG_FONT = 'Segoe UI, system-ui, -apple-system, Arial, sans-serif';
+  function pngRoundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function pngWrap(ctx, text, font, maxWidth) {
+    ctx.font = font;
+    var words = String(text === null || text === undefined ? '' : text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    var lines = [], line = '';
+    words.forEach(function (word) {
+      var candidate = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        lines.push(line); line = word;
+        while (ctx.measureText(line).width > maxWidth && line.length > 1) {
+          var cut = line.length - 1;
+          while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > maxWidth) cut--;
+          lines.push(line.slice(0, cut)); line = line.slice(cut);
+        }
+      } else line = candidate;
+    });
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+  }
+  // Полная клиентская смета в PNG: состав, условия, включённое, исполнитель и контакты. Срок действия не выводится.
+  function paintOfferPng(ctx, payload, draw) {
+    var W = 1200, PAD = 80, INNER = W - PAD * 2;
+    var date = safeDate(payload.d);
+    var price = Math.max(0, Number(payload.p) || 0);
+    var client = String(payload.c || '').trim() || String(payload.s || '').trim() || 'Заказ';
+    var service = String(payload.s || '').trim();
+    var performer = String(payload.pf || '').trim();
+    var contacts = String(payload.ct || '').trim();
+    var allTerms = Array.isArray(payload.t) ? payload.t : [];
+    var terms = allTerms.filter(function (term) {
+      if (!term || term.length < 2) return false;
+      var label = String(term[0] || '').trim().toLowerCase();
+      return label.indexOf('действует') === -1 && label.indexOf('клиент') !== 0;
+    }).map(function (term) { return [String(term[0]).trim(), String(term[1]).trim()]; });
+    var scope = (Array.isArray(payload.sc) ? payload.sc : []).map(function (v) { return String(v || '').trim(); }).filter(Boolean);
+    if (!scope.length && service) scope = [service];
+    var includes = (Array.isArray(payload.i) ? payload.i : []).map(function (v) { return String(v || '').trim(); }).filter(Boolean);
+    var y = 76;
+    function font(size, weight) { return (weight || 400) + ' ' + size + 'px ' + PNG_FONT; }
+    function txt(text, x, yy, f, color, align) {
+      if (!draw) return;
+      ctx.font = f; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(text, x, yy); ctx.textAlign = 'left';
+    }
+    function line(x1, yy, x2, color, width) { if (draw) { ctx.strokeStyle = color; ctx.lineWidth = width || 1; ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); } }
+    // Шапка: монограмма, исполнитель и дата (без срока действия сметы).
+    if (draw) {
+      pngRoundRect(ctx, PAD, y, 64, 64, 18); ctx.fillStyle = '#1c1917'; ctx.fill();
+    }
+    txt(initials(performer), PAD + 32, y + 42, font(27, 600), '#ffffff', 'center');
+    txt(performer || 'Смета', PAD + 84, y + 40, font(30, 600), '#1c1917');
+    txt(longDate(date), W - PAD, y + 40, font(24, 400), '#57534e', 'right');
+    y += 64 + 54;
+    // Название заказа и услуга.
+    var titleLines = pngWrap(ctx, client, font(64, 700), INNER);
+    titleLines.forEach(function (t) { txt(t, PAD, y + 60, font(64, 700), '#15130f'); y += 72; });
+    if (service) {
+      y += 10;
+      pngWrap(ctx, service, font(30, 400), INNER).forEach(function (t) { txt(t, PAD, y + 28, font(30, 400), '#78716c'); y += 38; });
+    }
+    y += 44;
+    // Тёмная панель цены и предоплаты.
+    var panelH = 238;
+    if (draw) {
+      pngRoundRect(ctx, PAD, y, INNER, panelH, 28); ctx.fillStyle = '#1c1917'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PAD + Math.round(INNER * 0.64), y + 40); ctx.lineTo(PAD + Math.round(INNER * 0.64), y + panelH - 40); ctx.stroke();
+    }
+    var leftX = PAD + 44;
+    txt('СТОИМОСТЬ РАБОТ', leftX, y + 56, font(22, 600), '#c7c1b8');
+    var priceText = money(price), priceFont = 88;
+    ctx.font = font(priceFont, 700);
+    while (priceFont > 48 && ctx.measureText(priceText).width > INNER * 0.56) { priceFont -= 4; ctx.font = font(priceFont, 700); }
+    txt(priceText, leftX, y + 154, font(priceFont, 700), '#ffffff');
+    txt('Работа, подготовка и согласование.', leftX, y + 204, font(24, 400), '#c7c1b8');
+    var prepayTerm = null;
+    allTerms.forEach(function (term) { if (term && String(term[0] || '').toLowerCase().indexOf('предоплат') === 0) prepayTerm = term; });
+    var percent = 0;
+    if (prepayTerm) {
+      var parsed = parseFloat(String(prepayTerm[1] || '').replace(',', '.').replace(/[^0-9.]/g, ''));
+      percent = isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
+    }
+    var payX = PAD + Math.round(INNER * 0.64) + 40;
+    var payW = PAD + INNER - 40 - payX;
+    txt(percent > 0 ? 'ПРЕДОПЛАТА ' + percent + '%' : 'ПРЕДОПЛАТА', payX, y + 56, font(22, 600), '#c7c1b8');
+    var payText = percent > 0 ? money(price * percent / 100) : 'Не требуется';
+    var paySize = 46; ctx.font = font(paySize, 700);
+    while (paySize > 26 && ctx.measureText(payText).width > payW) { paySize -= 2; ctx.font = font(paySize, 700); }
+    txt(payText, payX, y + 122, font(paySize, 700), '#ffffff');
+    txt(percent >= 100 ? 'Полная оплата при запуске' : (percent > 0 ? 'Перед началом работы' : 'Оплата по факту'), payX, y + 166, font(24, 400), '#c7c1b8');
+    y += panelH + 42;
+    // Условия: все, кроме «Клиент» и «Смета действует».
+    for (var start = 0; start < terms.length; start += 4) {
+      var chunk = terms.slice(start, start + 4), gap = 26;
+      var colW = (INNER - gap * (chunk.length - 1)) / chunk.length;
+      var maxLines = 1, cellLines = [];
+      chunk.forEach(function (term) { var ls = pngWrap(ctx, term[1], font(27, 600), colW); cellLines.push(ls); maxLines = Math.max(maxLines, ls.length); });
+      chunk.forEach(function (term, i) {
+        var cx = PAD + i * (colW + gap);
+        line(cx, y, cx + colW, '#9f9a91', 2);
+        txt(String(term[0]).toUpperCase(), cx, y + 36, font(19, 600), '#78716c');
+        cellLines[i].forEach(function (ln, j) { txt(ln, cx, y + 76 + j * 36, font(27, 600), '#1c1917'); });
+      });
+      y += 76 + maxLines * 36 + 12;
+      if (start + 4 < terms.length) y += 6;
+    }
+    if (terms.length) y += 18;
+    // Что входит.
+    if (scope.length) {
+      y += 14;
+      txt('ЧТО ВХОДИТ', PAD, y + 28, font(23, 700), '#57534e'); y += 44;
+      scope.forEach(function (item) {
+        if (draw) { ctx.fillStyle = '#1c1917'; ctx.beginPath(); ctx.arc(PAD + 7, y + 24, 5, 0, Math.PI * 2); ctx.fill(); }
+        pngWrap(ctx, item, font(28, 400), INNER - 34).forEach(function (t) { txt(t, PAD + 34, y + 32, font(28, 400), '#1c1917'); y += 38; });
+        y += 8;
+      });
+      y += 22;
+    }
+    // В стоимость включено (чипсы).
+    if (includes.length) {
+      txt('В СТОИМОСТЬ ВКЛЮЧЕНО', PAD, y + 28, font(23, 700), '#57534e'); y += 44;
+      var chipH = 50, chipGap = 12, chipPad = 22;
+      var placed = [], row = 0, cursorX = 0;
+      includes.forEach(function (item) {
+        ctx.font = font(24, 400);
+        var w = Math.min(INNER, Math.ceil(ctx.measureText(item).width) + chipPad * 2);
+        if (cursorX > 0 && cursorX + w > INNER) { row++; cursorX = 0; }
+        placed.push({ text: item, x: PAD + cursorX, y: y + row * (chipH + chipGap), w: w });
+        cursorX += w + chipGap;
+      });
+      if (draw) placed.forEach(function (chip) {
+        pngRoundRect(ctx, chip.x, chip.y, chip.w, chipH, 12); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save(); pngRoundRect(ctx, chip.x, chip.y, chip.w, chipH, 12); ctx.clip(); ctx.font = font(24, 400); ctx.fillStyle = '#1c1917'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(chip.text, chip.x + chipPad, chip.y + 33); ctx.restore();
+      });
+      y += (row + 1) * chipH + row * chipGap + 32;
+    }
+    // Примечание к объёму работ.
+    y += 4;
+    var note = 'Стоимость фиксирует согласованный объём работ на дату сметы. Дополнительные задачи и правки сверх указанных согласуются отдельно.';
+    pngWrap(ctx, note, font(22, 400), INNER).forEach(function (t) { txt(t, PAD, y + 26, font(22, 400), '#78716c'); y += 31; });
+    // Исполнитель и контакты — внизу, как в клиентской смете.
+    if (performer || contacts) {
+      y += 26;
+      line(PAD, y, W - PAD, '#d6d3d1', 2);
+      y += 28;
+      txt('ИСПОЛНИТЕЛЬ', PAD, y + 18, font(18, 700), '#78716c'); y += 26;
+      if (performer) { txt(performer, PAD, y + 30, font(30, 600), '#1c1917'); y += 42; }
+      if (contacts) { pngWrap(ctx, contacts, font(23, 400), INNER).forEach(function (t) { txt(t, PAD, y + 24, font(23, 400), '#57534e'); y += 31; }); }
+    }
+    y += 56;
+    return Math.ceil(y);
+  }
   $('pngBtn').addEventListener('click', function () {
     if (!payload) return;
-    var details = $('pngDetails').checked;
-    var lines = [];
-    if (details) {
-      if (payload.c) lines.push(String(payload.c));
-      if (payload.s) lines.push(String(payload.s));
-      (Array.isArray(payload.sc) ? payload.sc : []).forEach(function (v) { if (v) lines.push('• ' + String(v)); });
-      (Array.isArray(payload.t) ? payload.t : []).forEach(function (v) { if (v && v.length >= 2) lines.push(String(v[0]) + ': ' + String(v[1])); });
-    }
     var canvas = document.createElement('canvas');
-    var ctx = canvas.getContext('2d');
     canvas.width = 1200;
-    ctx.font = '28px Segoe UI, sans-serif';
-    var wrapped = [];
-    lines.forEach(function (line) {
-      var text = '';
-      String(line).split(/\s+/).forEach(function (word) {
-        var candidate = text ? text + ' ' + word : word;
-        if (text && ctx.measureText(candidate).width > 1000) { wrapped.push(text); text = word; }
-        else text = candidate;
-      });
-      if (text) wrapped.push(text);
-    });
-    canvas.height = 360 + wrapped.length * 42;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) { toast('Не удалось создать PNG'); return; }
+    var probe = document.createElement('canvas'); probe.width = 1200;
+    var probeCtx = probe.getContext('2d');
+    var height = paintOfferPng(probeCtx, payload, false);
+    canvas.height = Math.max(640, height);
+    ctx = canvas.getContext('2d');
     ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#1c1917'; ctx.font = '600 28px Segoe UI, sans-serif'; ctx.fillText('СТОИМОСТЬ РАБОТЫ', 90, 115);
-    ctx.font = '700 80px Segoe UI, sans-serif'; ctx.fillText(money(payload.p), 90, 230);
-    if (wrapped.length) {
-      ctx.fillStyle = '#e7e3de'; ctx.fillRect(90, 274, 1020, 2);
-      ctx.fillStyle = '#44403c'; ctx.font = '28px Segoe UI, sans-serif';
-      wrapped.forEach(function (line, i) { ctx.fillText(line, 90, 335 + i * 42); });
-    }
+    paintOfferPng(ctx, payload, true);
     canvas.toBlob(function (blob) {
       if (!blob) { toast('Не удалось создать PNG'); return; }
       var url = URL.createObjectURL(blob), link = document.createElement('a');
