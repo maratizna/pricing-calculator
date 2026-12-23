@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Смета для клиента</title>
 <meta name="description" content="Смета на работы: состав, стоимость, срок и условия.">
-<link rel="stylesheet" href="tokens.css?v=20261223-orders2">
+<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
 <style>
   :root {
     --paper: #FFFFFF;
@@ -85,7 +85,7 @@
   }
   .back-link:hover { color: var(--ink); background: rgba(255, 255, 255, 0.7); }
   .toolbar-actions { display: flex; gap: 8px; }
-  .png-options { width: min(820px, 100%); max-width: 68ch; margin: 0 0 12px; color: var(--ink-soft); font-size:var(--text-label); }
+  .png-options { width: min(820px, 100%); margin: 0 0 12px; color: var(--ink-soft); font-size:var(--text-label); }
   .png-options label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   .btn {
     display: inline-flex;
@@ -281,7 +281,6 @@
     line-height: 1.55;
     color: var(--ink-soft);
     break-inside: avoid;
-    max-width: 68ch;
   }
   .note strong { color: var(--ink); font-weight: 600; }
 
@@ -359,7 +358,7 @@
 
   @media (max-width: 560px) {
     .toolbar { flex-wrap: wrap; row-gap: 8px; }
-    .toolbar-actions { width: 100%; flex-wrap: wrap; row-gap: 6px; }
+    .toolbar-actions { width: 100%; }
     .toolbar-actions .btn { flex: 1; }
   }
 

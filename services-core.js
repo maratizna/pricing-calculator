@@ -16,12 +16,6 @@
     p = p && typeof p === 'object' ? p : {};
     return { id: p.id ? String(p.id) : uid('buy'), tokens: Math.max(0, num(p.tokens)), cost: Math.max(0, num(p.cost)), date: p.date ? String(p.date).slice(0, 10) : '' };
   }
-  function normalizeOperation(o, index) {
-    o = o && typeof o === 'object' ? o : {};
-    var name = cleanName(o.name);
-    if (!name) name = 'Операция ' + (index + 1);
-    return { id: o.id ? String(o.id) : uid('op'), name: name, tokens: Math.max(0, num(o.tokens)) };
-  }
   function normalizeService(s) {
     s = s && typeof s === 'object' ? s : {};
     var manual = s.manualRemaining;
@@ -32,7 +26,6 @@
       name: cleanName(s.name) || 'Сервис',
       mode: s.mode === 'average' || s.mode === 'latest' ? s.mode : '',
       purchases: Array.isArray(s.purchases) ? s.purchases.filter(function (p) { return p && typeof p === 'object'; }).map(normalizePurchase) : [],
-      operations: Array.isArray(s.operations) ? s.operations.filter(function (o) { return o && typeof o === 'object'; }).map(normalizeOperation) : [],
       manualRemaining: manual
     };
   }
@@ -113,11 +106,6 @@
     for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
     return null;
   }
-  function findOperation(service, id) {
-    var list = service && Array.isArray(service.operations) ? service.operations : [];
-    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
-    return null;
-  }
   function consumedInReport(report, serviceId) {
     if (!report || typeof report !== 'object' || !serviceId) return 0;
     var sum = 0;
@@ -179,7 +167,7 @@
     });
     return { data: out, added: added };
   }
-  var api = { KEY: KEY, read: read, write: write, id: function () { return uid('service'); }, opId: function () { return uid('op'); }, empty: empty, normalize: normalize, normalizeOperation: normalizeOperation, findOperation: findOperation,
+  var api = { KEY: KEY, read: read, write: write, id: function () { return uid('service'); }, empty: empty, normalize: normalize,
     totalTokens: totalTokens, totalCost: totalCost, averageRate: averageRate, latestPurchase: latestPurchase, latestRate: latestRate,
     modeFor: modeFor, priceFor: priceFor, find: find, consumedInReport: consumedInReport, consumedByService: consumedByService,
     consumedAll: consumedAll, remaining: remaining, merge: merge };
