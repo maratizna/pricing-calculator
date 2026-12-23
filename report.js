@@ -552,13 +552,15 @@ function persistNow() {
       '<div class="sub-extra-row">' +
         '<label class="sub-extra-field"><span class="actual-label">Тип</span><select class="select" data-sub-field="kind" aria-label="Тип подзадачи">' + kindOpts + '</select></label>' +
         '<label class="sub-extra-field"><span class="actual-label">Ответственный</span><input class="input" type="text" data-sub-field="responsible" value="' + esc(state.responsible || '') + '" placeholder="' + esc(SELF_NAME) + ' (вы)" maxlength="160" aria-label="Ответственный за подзадачу" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="peopleSuggest" aria-haspopup="listbox"></label>' +
-        '<label class="sub-extra-field sub-extra-percent"><span class="actual-label">Ваша доля, %</span><span class="input-unit"><input class="input calc-input" type="text" inputmode="decimal" data-calc="1" data-kind="percent" data-sub-field="responsiblePercent" value="' + esc(percent > 0 ? plainNum(percent) : '0') + '" placeholder="' + plainNum(autoPercent) + '" aria-label="Доля ответственного в процентах"><span class="unit" aria-hidden="true">%</span></span></label>' +
+        '<label class="sub-extra-field sub-extra-percent"><span class="actual-label">Доля ответственного, %</span><span class="input-unit"><input class="input calc-input" type="text" inputmode="decimal" data-calc="1" data-kind="percent" data-sub-field="responsiblePercent" value="' + esc(percent > 0 ? plainNum(percent) : '0') + '" placeholder="' + plainNum(autoPercent) + '" aria-label="Доля ответственного в процентах"><span class="unit" aria-hidden="true">%</span></span></label>' +
       '</div>' +
+      '<p class="sub-share-help">Доля указана для учёта. Выплаты другим исполнителям добавьте в блоке «Кто ещё работал».</p>' +
     '</div>';
   }
   function subtaskHtml(t, s, rs, share) {
     return '<div class="fact-sub" data-node="sub" data-task-id="' + esc(t.id) + '" data-sub-id="' + esc(s.id) + '">' +
       '<header class="sub-head"><div class="sub-title"><h4>' + esc(s.name || 'Подзадача') + '</h4><p>' + esc(subPlanText(s)) + '</p></div><div class="sub-head-side">' + subKindLabel(rs && rs.kind) + '<span class="plan-share">Доля цены: ' + fmtMoney2(share) + '</span></div></header>' +
+      '<label class="report-name-field">Название подзадачи<input class="input" data-record-name="sub" value="' + esc(s.name || '') + '" maxlength="200" autocomplete="off"></label>' +
       subExtraHtml(t, s, rs) +
       actualFieldsHtml('sub', t.id, s.id, rs, true) +
       expenseBlockHtml('sub', t.id, s.id, rs) +
@@ -576,14 +578,16 @@ function persistNow() {
     return '<article class="fact-node fact-node-task' + (collapsed ? ' is-collapsed' : '') + '" data-node="task" data-task-id="' + esc(t.id) + '">' +
       '<header class="node-head"><div class="node-title-wrap"><p class="node-kicker">Задача ' + String(index + 1).padStart(2, '0') + '</p><h3>' + esc(t.name || 'Задача без названия') + '</h3></div>' +
       '<div class="node-plan"><span>' + esc(taskPlanText(t, p)) + '</span><span class="plan-share">Доля цены: ' + fmtMoney2(share) + '</span></div>' +
-      '<button class="icon-btn node-collapse" type="button" data-action="toggle-task" data-task-id="' + esc(t.id) + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-label="' + (collapsed ? 'Развернуть задачу' : 'Свернуть задачу') + '">' + (collapsed ? '▸' : '▾') + '</button>' +
+      '<button class="icon-btn node-collapse" type="button" data-action="toggle-task" data-task-id="' + esc(t.id) + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '" aria-label="' + (collapsed ? 'Развернуть задачу' : 'Свернуть задачу') + '"><span class="node-chevron" aria-hidden="true"></span></button>' +
       '</header>' +
       '<div class="node-body">' +
+        '<label class="report-name-field">Название задачи<input class="input" data-record-name="task" value="' + esc(t.name || '') + '" maxlength="200" autocomplete="off"></label>' +
         actualFieldsHtml('task', t.id, null, rt, false) +
         rollupHtml('task', t.id, subs.length > 0) +
         expenseBlockHtml('task', t.id, null, rt) +
         teamBlockHtml(rt.team, 'task', t.id, null) +
         (subs.length ? '<div class="subtask-list">' + subsHtml + '</div>' : '') +
+        '<button class="btn btn-ghost btn-small report-add-sub" type="button" data-action="add-subtask" data-task-id="' + esc(t.id) + '">+ Подзадача</button>' +
       '</div>' +
     '</article>';
   }
@@ -784,15 +788,9 @@ function updateComputedUI() {
   var core = Core.computeReport(currentRecord, currentReport);
   lastCore = core;
     els.totalExpensesValue.textContent = fmtMoney(core.totalExpenses);
-    var hint = '';
-    if (core.includeTeam) {
-      hint = (core.hasDirectData ? 'Прямые расходы ' + fmtMoney(core.directExpenses) : 'Прямые расходы не заполнены') + ' + команде ' + fmtMoney(core.teamTotal);
-      if (core.teamTotal <= 0.005) hint = core.hasDirectData ? 'Прямые расходы ' + fmtMoney(core.directExpenses) + ' · команде пока 0 ₽' : 'Заполните фактические траты в карточках ниже';
-    } else {
-      hint = (core.hasDirectData ? 'Только прямые: ' + fmtMoney(core.directExpenses) : 'Прямые расходы не заполнены') + (core.teamTotal > 0.005 ? ' · команде ' + fmtMoney(core.teamTotal) + ' — отдельно' : '');
-    }
+    var hint = (core.hasDirectData ? 'Прямые расходы ' + fmtMoney(core.directExpenses) : 'Прямые расходы по плану ' + fmtMoney(core.planned.direct)) + ' · команде ' + fmtMoney(core.teamTotal);
     els.totalExpensesHint.textContent = hint;
-    els.includeTeamHint.textContent = core.includeTeam ? 'Сейчас: прямые траты + выплаты команде.' : 'Сейчас: только прямые траты, выплаты команде — отдельно.';
+    els.includeTeamHint.textContent = core.includeTeam ? 'К цене добавлено ' + fmtMoney(core.teamCharge) + ' с учётом налога; ваш доход сохраняется.' : 'Выплаты команде вычитаются из вашего дохода.';
     els.remainingValue.textContent = fmtMoney(core.remaining);
     els.remainingValue.classList.toggle('is-negative', core.remaining < -0.005);
     els.remainingHint.textContent = core.hasDirectData ? 'Цена минус налог, фактические траты и команда' : (core.teamTotal > 0.005 ? 'Прямые траты пока по плану, команда учтена' : 'Прямые траты пока по плану');
@@ -802,8 +800,8 @@ function updateComputedUI() {
       els.actualHoursHint.textContent = Math.abs(dh) < 0.005 ? 'Как в плане' : 'План ' + fmtHours(core.planned.hours) + ' · ' + (dh > 0 ? '+' : '') + fmtNum(dh) + ' ч';
     } else els.actualHoursHint.textContent = 'План ' + fmtHours(core.planned.hours) + ' · факт не заполнен';
     els.clientPriceValue.textContent = fmtMoney(core.clientPrice);
-    els.clientPriceHint.textContent = core.revisionBill > 0.005 ? 'Смета ' + fmtMoney(core.planned.price) + ' + правки ' + fmtMoney(core.revisionBill) : 'По смете: ' + fmtMoney(core.planned.price);
-    els.netIncomeValue.textContent = core.hasNetData ? fmtMoney2(core.netIncome) : '—';
+    els.clientPriceHint.textContent = 'Смета ' + fmtMoney(core.planned.price) + (core.revisionBill > 0.005 ? ' + правки ' + fmtMoney(core.revisionBill) : '') + (core.teamCharge > 0.005 ? ' + команда с налогом ' + fmtMoney(core.teamCharge) : '');
+    els.netIncomeValue.textContent = fmtMoney2(core.netIncome);
     els.netIncomeValue.classList.toggle('is-negative', core.hasNetData && core.netIncome < -0.005);
     els.netIncomeHint.textContent = core.hasNetData
       ? (Math.abs(core.netDelta) < 0.005 ? 'Как в плане дохода' : (core.netDelta > 0 ? 'На ' + fmtMoney(core.netDelta) + ' больше плана' : 'На ' + fmtMoney(-core.netDelta) + ' меньше плана'))
@@ -828,7 +826,7 @@ function updateComputedUI() {
   function updateRevisionPriceUI(core) {
     if (!els.revisionPriceInput || !els.revisionPriceHint) return;
     var rate = core.revisionRate || 0;
-    if (document.activeElement !== els.revisionPriceInput) els.revisionPriceInput.value = rate > 0 ? plainNum(rate) : '';
+    if (document.activeElement !== els.revisionPriceInput) els.revisionPriceInput.value = core.revisionRateSource === 'report' || rate > 0 ? plainNum(rate) : '';
     els.revisionPriceHint.textContent = core.revisionRateSource === 'report' ? 'Задано для этого отчёта'
       : (core.revisionRateSource === 'calc' ? 'Из сметы: ' + fmtMoney(rate) + ' ₽ — можно переопределить' : 'Не задано — доплаты за правки не считаются');
   }
@@ -952,7 +950,7 @@ function updateComputedUI() {
     currentRecord.tasks = tasks;
     persistRecordTasks(currentRecord.id, tasks);
     currentReport = Core.normalizeReport(currentReport, currentRecord);
-    scheduleSave();
+    updateComputedUI(); persistNow();
     renderPage();
     showToast('Задача добавлена — ставка как средняя по проекту.');
     var target = els.reportTree.querySelector('.fact-node-task[data-task-id="' + String(task.id).replace(/"/g, '\\"') + '"]');
@@ -999,7 +997,7 @@ function updateComputedUI() {
     els.emptyState.hidden = true; els.reportRoot.hidden = false;
     var saved = reportsMap[currentRecord.id];
     currentReport = saved && typeof saved === 'object' ? Core.normalizeReport(saved, currentRecord) : Core.createDefaultReport(currentRecord);
-    els.includeTeamToggle.checked = currentReport.includeTeamInCost !== false;
+    els.includeTeamToggle.checked = currentReport.teamPricingMode === 'client';
     updateRecordMeta(currentRecord);
     els.reportTree.innerHTML = buildTree(currentRecord, currentReport);
     renderTariffs();
@@ -1028,8 +1026,31 @@ function updateComputedUI() {
   }
   function onReportClick(e) {
     var btn = e.target.closest ? e.target.closest('button[data-action]') : null;
+    if (!btn && e.target.closest) {
+      var taskHead = e.target.closest('.fact-node-task > .node-head');
+      if (taskHead) btn = taskHead.querySelector('button[data-action="toggle-task"]');
+    }
     if (!btn || !currentReport) return;
     var action = btn.getAttribute('data-action');
+    if (action === 'add-subtask') {
+      var targetId = btn.getAttribute('data-task-id');
+      var tasks = Core.getProjectTasks(currentRecord);
+      var task = tasks.find(function (item) { return String(item.id) === String(targetId); });
+      if (!task) return;
+      if (!Array.isArray(task.subs)) task.subs = [];
+      // Сохраняем исходные плановые часы и стоимость, если разбивки раньше не было.
+      if (!task.subs.length && Core.num(task.hours) > 0) {
+        task.subs.push({ id: Core.uid('sub'), name: 'Основная работа', hours: task.hours, rate: task.rate });
+      }
+      var added = { id: Core.uid('sub'), name: 'Новая подзадача', hours: 0, rate: task.rate || 0 };
+      task.subs.push(added);
+      persistRecordTasks(currentRecord.id, tasks);
+      currentReport = Core.normalizeReport(currentReport, currentRecord);
+      updateComputedUI(); persistNow(); renderPage();
+      var input = els.reportTree.querySelector('[data-node="sub"][data-sub-id="' + added.id + '"] [data-record-name="sub"]');
+      if (input) { input.focus(); input.select(); }
+      return;
+    }
     if (action === 'add-person') {
       var ctx = teamContext(btn); if (!ctx) return;
       var team = Core.getTeam(currentReport, ctx.scope, ctx.taskId, ctx.subId);
@@ -1081,7 +1102,6 @@ function updateComputedUI() {
         article.classList.toggle('is-collapsed', node.collapsed);
         btn.setAttribute('aria-expanded', node.collapsed ? 'false' : 'true');
         btn.setAttribute('aria-label', node.collapsed ? 'Развернуть задачу' : 'Свернуть задачу');
-        btn.textContent = node.collapsed ? '▸' : '▾';
       }
       scheduleSave();
       return;
@@ -1103,6 +1123,19 @@ function updateComputedUI() {
   }
   function onReportInput(e) {
     var t = e.target; if (!t || !t.matches || !currentReport) return;
+    if (t.hasAttribute('data-record-name')) {
+      var wrap = t.closest('[data-node]'), nodeType = t.getAttribute('data-record-name');
+      var taskId = wrap && wrap.getAttribute('data-task-id');
+      var task = Core.getProjectTasks(currentRecord).find(function (item) { return String(item.id) === String(taskId); });
+      if (!task) return;
+      var item = nodeType === 'sub' ? (task.subs || []).find(function (sub) { return String(sub.id) === String(wrap.getAttribute('data-sub-id')); }) : task;
+      if (!item) return;
+      item.name = t.value.slice(0, 200);
+      var title = wrap.querySelector(nodeType === 'sub' ? '.sub-title h4' : '.node-title-wrap h3');
+      if (title) title.textContent = item.name || (nodeType === 'sub' ? 'Подзадача' : 'Задача без названия');
+      persistRecordTasks(currentRecord.id, currentRecord.tasks);
+      updateComputedUI(); scheduleSave(); return;
+    }
     if (t.hasAttribute('data-actual-field')) {
       clearCalcError(t);
       var raw = t.value.trim(); var field = t.getAttribute('data-actual-field');
@@ -1252,7 +1285,7 @@ function updateComputedUI() {
       flushSave(); selectedId = els.recordSelect.value; writeSelectedToQuery(selectedId); renderPage();
     });
     els.includeTeamToggle.addEventListener('change', function () {
-      if (!currentReport) return; currentReport.includeTeamInCost = !!els.includeTeamToggle.checked; updateComputedUI(); scheduleSave();
+      if (!currentReport) return; currentReport.teamPricingMode = els.includeTeamToggle.checked ? 'client' : 'deduct'; updateComputedUI(); scheduleSave();
     });
     els.printBtn.addEventListener('click', function () { flushSave(); window.print(); });
     var eventRoots = [els.reportRoot];

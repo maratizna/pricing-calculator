@@ -37,7 +37,8 @@
   <section class="hero">
     <p class="kicker">Подработки и услуги</p>
     <h1>Сколько стоит ваша работа</h1>
-    <p class="hero-sub">Соберите цену из времени, дороги, генерации, налога и простоев. Сразу видно, что останется на руки и сколько заказов нужно до цели.</p>
+    <p class="hero-sub">Укажите работу и время, проверьте расходы, затем сохраните заказ или подготовьте смету для клиента.</p>
+    <p class="hero-start">Начальные значения примерные — замените их своими. Черновик сохраняется в этом браузере.</p>
   </section>
 
   <section class="price-hero" aria-labelledby="priceLabel">
@@ -264,8 +265,8 @@
 
       <section class="card" data-card="taxes">
         <header class="card-head">
-          <h2>Налоги, подписки и простои</h2>
-          <p class="card-note">Что заложить в цену</p>
+          <h2>Постоянные настройки</h2>
+          <p class="card-note">Налог, подписки, оборудование и простои</p>
           <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
         </header>
         <div class="grid2">
@@ -302,7 +303,7 @@
             <p class="help">Сколько хотите зарабатывать — покажем, сколько заказов нужно.</p>
           </div>
           <div class="field">
-            <label for="markup">Наценка на себестоимость</label>
+            <label for="markup">Наценка на работу и расходы</label>
             <div class="input-wrap">
               <input data-calc="1" class="input" id="markup" type="text" min="0" step="5" value="20" inputmode="decimal" autocomplete="off">
               <span class="unit">%</span>
@@ -370,7 +371,7 @@
         </div>
 
         <details class="details details--light" id="internDetails">
-          <summary>Пол стажировки для сравнения</summary>
+          <summary>Сравнить с доходом на стажировке</summary>
           <div class="grid2">
             <div class="field">
               <label for="internIncome">Доход на стажировке</label>
@@ -397,7 +398,7 @@
         <section class="card card-dark" data-card="breakdown">
           <header class="card-head card-head--dark">
             <h2>Из чего цена</h2>
-            <span class="hint-dark" id="sumBadge">себестоимость + наценка</span>
+            <span class="hint-dark" id="sumBadge">работа + расходы + наценка</span>
             <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
           </header>
           <dl class="breakdown" id="detailsList"></dl>
@@ -438,7 +439,7 @@
           <p class="goal-line" id="goalLine">Чтобы выйти на 40 000 ₽, нужно 3 таких заказа.</p>
           <p class="goal-sub" id="goalSub">Это 51 400 ₽ за месяц при нынешней цене.</p>
           <div class="floor-row">
-            <span class="floor-label">Пол стажировки</span>
+            <span class="floor-label">Сравнение со стажировкой</span>
             <span class="rate-chip" id="rateChip">×0 от пола</span>
           </div>
           <p class="goal-sub" id="floorNote">18 000 ₽ за 12 ч/нед — 346 ₽/ч.</p>
@@ -513,7 +514,7 @@
 
     <div class="formula-summary">
       <div class="formula-summary-item">
-        <span>Себестоимость</span>
+        <span>Работа и расходы</span>
         <strong id="formulaCost">0 ₽</strong>
       </div>
       <div class="formula-summary-item">

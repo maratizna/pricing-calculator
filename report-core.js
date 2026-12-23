@@ -177,7 +177,8 @@
       team: normalizeTeam(rs.team),
       kind: rs && (rs.kind === 'fix' || rs.kind === 'add') ? rs.kind : 'work',
       done: rs && rs.done !== undefined && rs.done !== null ? String(rs.done).slice(0, 500) : '',
-      responsible: rs && rs.responsible !== undefined && rs.responsible !== null ? String(rs.responsible).slice(0, 160) : ''
+      responsible: rs && rs.responsible !== undefined && rs.responsible !== null ? String(rs.responsible).slice(0, 160) : '',
+      responsiblePercent: rs && rs.responsiblePercent !== null && rs.responsiblePercent !== undefined && rs.responsiblePercent !== '' ? clamp(num(rs.responsiblePercent), 0, 100) : null
     };
   }
   function applyAutoPrices(items, tariffs) {
@@ -216,6 +217,7 @@
       version: 2,
       recordId: record.id !== undefined && record.id !== null ? String(record.id) : '',
       includeTeamInCost: raw.includeTeamInCost !== false,
+      teamPricingMode: raw.teamPricingMode === 'client' ? 'client' : 'deduct',
       actualHours: nullableActual(raw.actualHours),
       actualExpenses: nullableActual(raw.actualExpenses),
       actualRevisions: nullableActual(raw.actualRevisions),
@@ -339,6 +341,9 @@
     var assignments = [];
     function addTeam(team, scope, taskId, subId, base, scopeLabel) {
       (team || []).forEach(function (p) {
+        // Собственная доля — не выплата стороннему исполнителю.
+        var personName = String(p.name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU');
+        if (personName === 'алиев марат' || personName === 'марат алиев' || personName === 'марат') return;
         var percent = clamp(num(p.percent), 0, 100);
         var amount = base * percent / 100;
         assignments.push({ personId: p.id, name: String(p.name || '').trim(), what: String(p.what || '').trim(), percent: percent, scope: scope, taskId: taskId || null, subId: subId || null, base: base, amount: amount, scopeLabel: scopeLabel });
@@ -371,10 +376,9 @@
     var hasDirectData = projectExpenses.value !== null;
     var actualHours = hasHoursData ? projectHours.value : 0;
     var directExpenses = hasDirectData ? projectExpenses.value : 0;
-    var includeTeam = report.includeTeamInCost !== false;
-    var totalExpenses = directExpenses + (includeTeam ? teamTotal : 0);
+    var includeTeam = report.teamPricingMode === 'client';
     var effectiveDirect = hasDirectData ? directExpenses : planned.direct;
-    var remaining = planned.income + planned.direct - effectiveDirect - teamTotal;
+    var totalExpenses = effectiveDirect + teamTotal;
 
     // Правки: явное число или подзадачи типа «правка».
     var revisionCount = nullableActual(report.actualRevisions);
@@ -387,19 +391,23 @@
     if (report.revisionPrice === null || report.revisionPrice === undefined || report.revisionPrice === '') {
       if (num(planned.revisionPrice) > 0) { revisionRate = planned.revisionPrice; revisionRateSource = 'calc'; }
       else { revisionRate = 0; revisionRateSource = 'none'; }
-    } else if (revisionRate <= 0 && num(planned.revisionPrice) > 0) { revisionRate = planned.revisionPrice; revisionRateSource = 'calc'; }
+    }
     var revisionExtra = hasRevisionsData ? Math.max(0, revisionCount - planned.revisions) : null;
     var revisionBill = revisionExtra !== null ? revisionExtra * revisionRate : 0;
-    var clientPrice = planned.price + revisionBill;
+    var taxRate = clamp(num(record.form && record.form.tax), 0, 60) / 100;
+    var teamCharge = includeTeam ? teamTotal / (1 - taxRate) : 0;
+    var clientPrice = planned.price + revisionBill + teamCharge;
     var overDirect = Math.max(0, effectiveDirect - planned.direct);
     var savedDirect = Math.max(0, planned.direct - effectiveDirect);
-    var netIncome = planned.income + revisionBill - overDirect + savedDirect - (includeTeam ? teamTotal : 0);
+    // Доплата облагается тем же налогом или комиссией, что и исходная цена.
+    var netIncome = planned.income + (revisionBill + teamCharge) * (1 - taxRate) - overDirect + savedDirect - teamTotal;
+    var remaining = netIncome;
     var hasNetData = hasDirectData || teamTotal > 0 || revisionBill > 0;
     return {
       project: project, tasks: taskNodes, subs: subNodes, planned: planned, shares: sharesObj,
       assignments: assignments, people: people, peopleCount: peopleCount, teamTotal: teamTotal,
       teamOverPrice: Math.max(0, teamTotal - planned.price),
-      includeTeam: includeTeam, hasHoursData: hasHoursData, hasDirectData: hasDirectData,
+      includeTeam: includeTeam, teamCharge: teamCharge, hasHoursData: hasHoursData, hasDirectData: hasDirectData,
       actualHours: actualHours, directExpenses: directExpenses, totalExpenses: totalExpenses,
       effectiveDirect: effectiveDirect, remaining: remaining, deltaHours: hasHoursData ? actualHours - planned.hours : null,
       deltaDirect: hasDirectData ? directExpenses - planned.direct : null,

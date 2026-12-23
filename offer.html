@@ -84,6 +84,8 @@
   }
   .back-link:hover { color: var(--ink); background: rgba(255, 255, 255, 0.7); }
   .toolbar-actions { display: flex; gap: 8px; }
+  .png-options { width: min(820px, 100%); margin: 0 0 12px; color: var(--ink-soft); font-size: 13px; }
+  .png-options label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   .btn {
     display: inline-flex;
     align-items: center;
@@ -372,7 +374,7 @@
   @media print {
     html, body { background: #FFFFFF !important; }
     body { display: block; padding: 0; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .toolbar, .toast, .empty-state { display: none !important; }
+    .toolbar, .png-options, .toast, .empty-state { display: none !important; }
     .sheet { width: auto; max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
     .sheet::before { display: none; }
     .doc-head { padding-bottom: 20px; }
@@ -393,9 +395,11 @@
   <a class="back-link" href="index.html">← В калькулятор</a>
   <div class="toolbar-actions">
     <button class="btn btn-secondary" type="button" id="copyBtn">Скопировать ссылку</button>
+    <button class="btn" type="button" id="pngBtn">Скачать PNG</button>
     <button class="btn btn-primary" type="button" id="printBtn">Печать / PDF</button>
   </div>
 </div>
+<div class="png-options"><label><input type="checkbox" id="pngDetails"> Добавить в PNG название заказа, состав и условия</label></div>
 
 <main class="sheet" id="sheet" aria-labelledby="clientName">
   <header class="doc-head">
@@ -574,6 +578,7 @@
     if (empty) empty.hidden = false;
     if (print) print.disabled = true;
     if (copy) copy.disabled = true;
+    if ($('pngBtn')) $('pngBtn').disabled = true;
     document.title = 'Смета не загружена';
   }
 
@@ -690,6 +695,48 @@
   if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
   var copyBtn = $('copyBtn');
   if (copyBtn) copyBtn.addEventListener('click', copyLink);
+
+  // PNG создаётся локально из данных клиентской сметы; внутренние суммы не используются.
+  $('pngBtn').addEventListener('click', function () {
+    if (!payload) return;
+    var details = $('pngDetails').checked;
+    var lines = [];
+    if (details) {
+      if (payload.c) lines.push(String(payload.c));
+      if (payload.s) lines.push(String(payload.s));
+      (Array.isArray(payload.sc) ? payload.sc : []).forEach(function (v) { if (v) lines.push('• ' + String(v)); });
+      (Array.isArray(payload.t) ? payload.t : []).forEach(function (v) { if (v && v.length >= 2) lines.push(String(v[0]) + ': ' + String(v[1])); });
+    }
+    var canvas = document.createElement('canvas');
+    var ctx = canvas.getContext('2d');
+    canvas.width = 1200;
+    ctx.font = '28px Segoe UI, sans-serif';
+    var wrapped = [];
+    lines.forEach(function (line) {
+      var text = '';
+      String(line).split(/\s+/).forEach(function (word) {
+        var candidate = text ? text + ' ' + word : word;
+        if (text && ctx.measureText(candidate).width > 1000) { wrapped.push(text); text = word; }
+        else text = candidate;
+      });
+      if (text) wrapped.push(text);
+    });
+    canvas.height = 360 + wrapped.length * 42;
+    ctx.fillStyle = '#faf9f7'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#1c1917'; ctx.font = '600 28px Segoe UI, sans-serif'; ctx.fillText('СТОИМОСТЬ РАБОТЫ', 90, 115);
+    ctx.font = '700 80px Segoe UI, sans-serif'; ctx.fillText(money(payload.p), 90, 230);
+    if (wrapped.length) {
+      ctx.fillStyle = '#e7e3de'; ctx.fillRect(90, 274, 1020, 2);
+      ctx.fillStyle = '#44403c'; ctx.font = '28px Segoe UI, sans-serif';
+      wrapped.forEach(function (line, i) { ctx.fillText(line, 90, 335 + i * 42); });
+    }
+    canvas.toBlob(function (blob) {
+      if (!blob) { toast('Не удалось создать PNG'); return; }
+      var url = URL.createObjectURL(blob), link = document.createElement('a');
+      link.href = url; link.download = 'стоимость-заказа.png'; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    }, 'image/png');
+  });
 
   try {
     var payload = decodePayload();

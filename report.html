@@ -92,9 +92,9 @@
         <p class="fact-total" id="totalExpensesValue">0 ₽</p>
         <p class="fact-breakdown" id="totalExpensesHint"></p>
         <label class="fact-switch">
-          <input type="checkbox" id="includeTeamToggle" role="switch" checked>
+          <input type="checkbox" id="includeTeamToggle" role="switch">
           <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-          <span class="fact-switch-text"><strong>Выплаты команде — в расходах</strong><small id="includeTeamHint">Выключите, если хотите видеть выплаты отдельно от своих трат.</small></span>
+          <span class="fact-switch-text"><strong>Добавить выплаты команде к цене клиенту</strong><small id="includeTeamHint">Если выключено, выплаты уменьшают ваш доход.</small></span>
         </label>
         <div class="fact-rev-price">
           <label class="fact-rev-price-label" for="revisionPriceInput">Цена правки, ₽</label>
@@ -180,7 +180,7 @@
       <p class="report-bottom-note">Задача добавится в сохранённый расчёт заказа и появится в отчёте: часы 0, ставка — как в среднем по смете. Общие расходы добавляются в блоке выше.</p>
     </div>
 
-    <footer class="report-footnote">Отчёт хранится только в этом браузере и не меняет цену заказа в истории. Его можно сохранить в резервной копии JSON на странице расчёта.</footer>
+    <footer class="report-footnote">Отчёт хранится в этом браузере. История показывает данные отчёта, а исходная смета сохраняется для сравнения. Создайте резервную копию JSON на странице расчёта.</footer>
   </div>
 </main>
 

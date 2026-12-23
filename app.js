@@ -557,7 +557,7 @@
     bdRow(list, 'Итого клиенту', fmtMoney(c.price), true);
 
     el.bdIncome.textContent = fmtMoney(c.income);
-    el.sumBadge.textContent = c.minApplied ? 'минимум' : 'себестоимость + наценка';
+    el.sumBadge.textContent = c.minApplied ? 'минимум' : 'работа + расходы + наценка';
     el.summaryHint.textContent = c.minApplied
       ? 'Сработал минимум: по расчёту выходило ' + fmtMoney(c.raw) + ', подняли до ' + fmtMoney(c.price) + '.'
       : 'Цена — работа, расходы, наценка, налог и простои. Налог уже включён в сумму для клиента.';
@@ -720,17 +720,17 @@
       '(' + fmtMoney(c.subs) + ' + ' + fmtMoney(c.equipment) + ') / ' + fmtNum(c.orders) + ' ' + plural(c.orders) + ' = ' + fmtMoney(c.orderShare),
       'Постоянные подписки и оборудование делятся на месячное число заказов.'));
 
-    steps.push(formulaStep('cost', '06', 'Себестоимость и наценка', fmtMoney(c.base),
+    steps.push(formulaStep('cost', '06', 'Работа, расходы и наценка', fmtMoney(c.base),
       '(' + fmtMoney(c.workTotal) + ' + ' + fmtMoney(c.direct) + ' + ' + fmtMoney(c.orderShare) + ') = ' +
         fmtMoney(c.cost) + ' × (1 + ' + formulaBtn(fmtNum(c.markup), 'markup', 'Изменить наценку') + '%) = <strong>' + fmtMoney(c.base) + '</strong>',
       formulaRow('Работа с надбавками', fmtMoney(c.workTotal)) +
         formulaRow('Прямые расходы', fmtMoney(c.direct)) +
         formulaRow('Доля подписок', fmtMoney(c.orderShare)) +
-        formulaRow('Себестоимость', fmtMoney(c.cost)) +
+        formulaRow('Работа и расходы', fmtMoney(c.cost)) +
         formulaRow('Наценка ' + fmtNum(c.markup) + '%', fmtMoney(c.markupAmount), 'markup') +
         formulaRow('База с наценкой', fmtMoney(c.base)),
       '(' + fmtMoney(c.workTotal) + ' + ' + fmtMoney(c.direct) + ' + ' + fmtMoney(c.orderShare) + ') = ' + fmtMoney(c.cost) + ' × (1 + ' + fmtNum(c.markup) + '%) = ' + fmtMoney(c.base),
-      'Наценка применяется ко всей себестоимости: работе, расходам и доле подписок.'));
+      'Наценка применяется к работе, расходам и доле подписок.'));
 
     var calendarSource = c.downtimeSource === 'calendar';
     var seasonDays = Math.round(c.downtimeDays);
@@ -2348,15 +2348,17 @@
 
   function normalizePayment(record) {
     if (!record || typeof record !== 'object') return record;
-    var price = Math.max(0, num(record.price));
+    var price = Math.max(0, factPriceOf(record));
     var status = record.paymentStatus;
+    var amount = Math.max(0, num(record.paidAmount));
+    if (status === 'paid' && (record.paidAmount === undefined || record.paidAmount === null)) amount = Math.max(0, num(record.price));
     if (!PAY_LABELS[status]) {
-      status = num(record.paidAmount) > 0 ? (num(record.paidAmount) >= price ? 'paid' : 'partial') : 'pending';
+      status = amount > 0 ? (amount >= price ? 'paid' : 'partial') : 'pending';
     }
+    if (status === 'paid' && amount < price) status = amount > 0 ? 'partial' : 'pending';
+    if (status === 'partial' && amount >= price && price > 0) status = 'paid';
     record.paymentStatus = status;
-    if (status === 'paid') record.paidAmount = price;
-    else if (status === 'pending') record.paidAmount = 0;
-    else record.paidAmount = clamp(num(record.paidAmount), 0, price);
+    record.paidAmount = status === 'pending' ? 0 : amount;
     if (record.paidAmount > 0 && !record.paidAt) record.paidAt = record.createdAt || Date.now();
     if (record.paymentStatus === 'pending') record.paidAt = null;
     return record;
@@ -2414,15 +2416,13 @@
 
   function paidOf(record) {
     if (!record) return 0;
-    var price = Math.max(0, num(record.price));
-    if (record.paymentStatus === 'paid') return price;
-    if (record.paymentStatus === 'partial') return clamp(num(record.paidAmount), 0, price);
+    if (record.paymentStatus === 'paid' || record.paymentStatus === 'partial') return Math.max(0, num(record.paidAmount));
     return 0;
   }
 
   function setPaymentStatus(record, status) {
     if (!record) return;
-    var price = Math.max(0, num(record.price));
+    var price = Math.max(0, factPriceOf(record));
     if (status === 'paid') {
       record.paymentStatus = 'paid';
       record.paidAmount = price;
@@ -2684,13 +2684,13 @@
       amount.className = 'input paid-input';
       markCalcInput(amount);
       amount.min = '0';
-      amount.max = String(Math.round(num(record.price)));
+      amount.max = String(Math.round(factPriceOf(record)));
       amount.step = '50';
       amount.value = String(Math.round(paidOf(record)));
       amount.setAttribute('data-action', 'paid-amount');
       amount.setAttribute('data-id', record.id);
       amount.setAttribute('aria-label', 'Сколько уже получено, рублей');
-      amount.title = 'Сколько уже получено из ' + fmtMoney(record.price);
+      amount.title = 'Сколько уже получено из ' + fmtMoney(factPriceOf(record));
       var amountUnit = document.createElement('span');
       amountUnit.className = 'unit';
       amountUnit.textContent = '₽';
@@ -2700,7 +2700,7 @@
     }
 
     td.appendChild(wrap);
-    td.title = 'Получено ' + fmtMoney(paidOf(record)) + ' из ' + fmtMoney(record.price);
+    td.title = 'Получено ' + fmtMoney(paidOf(record)) + ' из ' + fmtMoney(factPriceOf(record));
     return td;
   }
 
@@ -3019,7 +3019,7 @@
     if (!record) return;
     // Платёж тоже числовое поле: формула фиксируется на Enter/blur и приходит сюда событием input.
     if (target.classList.contains('paid-input')) {
-      var paidPrice = Math.max(0, num(record.price));
+      var paidPrice = Math.max(0, factPriceOf(record));
       var paidAmount = clamp(num(target.value), 0, paidPrice);
       record.paidAmount = paidAmount;
       record.paymentStatus = paidAmount <= 0 ? 'pending' : (paidAmount >= paidPrice ? 'paid' : 'partial');

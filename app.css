@@ -165,6 +165,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 }
 
 .price-hint { font-size: var(--text-base); color: var(--on-dark-muted); line-height: var(--leading-snug); }
+.hero-start { margin: 10px 0 0; color: #57534e; font-size: 13px; line-height: 1.5; }
 
 .price-kpis {
   display: grid;
