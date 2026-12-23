@@ -175,6 +175,14 @@
             </div>
             <p class="help">Каждый круг — ещё ставка за час.</p>
           </div>
+          <div class="field quick-extra">
+            <label for="revisionPrice">Цена за круг правки</label>
+            <div class="input-wrap">
+              <input data-calc="1" class="input" id="revisionPrice" type="text" min="0" step="100" value="0" inputmode="decimal" autocomplete="off">
+              <span class="unit">₽</span>
+            </div>
+            <p class="help">Доплата за каждый круг сверх плана — попадёт в отчёт по факту.</p>
+          </div>
         </div>
 
         <details class="details details--light offer-settings" id="offerDetails">
@@ -407,6 +415,18 @@
           <div class="row-actions row-actions--split">
             <button class="btn btn-ghost btn-small" type="button" id="copyBtn">Копировать расчёт</button>
             <button class="btn btn-ghost btn-small" type="button" id="scrollHistoryBtn">История</button>
+          </div>
+        </section>
+
+        <section class="card fact-sync" id="factSyncCard" hidden data-card="fact-sync">
+          <header class="card-head">
+            <h2>Факт из отчёта</h2>
+            <p class="card-note">Расчёт можно обновить реальными данными</p>
+          </header>
+          <p class="fact-sync-text" id="factSyncText"></p>
+          <div class="row-actions">
+            <button class="btn btn-secondary btn-small" type="button" id="factSyncBtn">Перенести в расчёт</button>
+            <a class="btn btn-ghost btn-small" id="factSyncLink" href="report.html">Открыть отчёт →</a>
           </div>
         </section>
 

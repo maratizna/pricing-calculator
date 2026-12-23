@@ -2055,3 +2055,13 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .history-extra-row .history-extra-sum { grid-area: sum; }
   .history-extra-row > .icon-btn { grid-area: del; justify-self: end; }
 }
+
+/* Факт из отчёта: карточка в калькуляторе и строка в истории */
+.fact-sync .card-note { margin-top: 2px; }
+.fact-sync-text { margin: 0 0 12px; color: var(--ink-soft); font-size: var(--text-label); line-height: 1.5; overflow-wrap: anywhere; }
+.fact-sync .row-actions { gap: 8px; }
+.fact-sync .btn { text-decoration: none; }
+.history-fact-report { border-top: 1px dashed var(--line-strong); margin-top: 4px; padding-top: 8px; }
+.history-fact-report dd { white-space: normal; text-align: right; overflow-wrap: anywhere; }
+.history-fact-report dt { color: var(--accent-strong); }
+.history-fact-report dd { color: var(--ink); }

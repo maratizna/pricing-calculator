@@ -307,7 +307,7 @@
   function defaultForm() {
     return {
       service: 'video', clientName: '', hours: 4, rate: 2500, travelHours: 1, travelCost: 500,
-      urgency: 0, revisions: 0, tax: 6, nonWorkingWeeks: 6, downtimeUnit: 'weeks', downtimeSource: 'manual', downtimeYear: new Date().getFullYear(), subsMonthly: 0, equipment: 0,
+      urgency: 0, revisions: 0, revisionPrice: 0, tax: 6, nonWorkingWeeks: 6, downtimeUnit: 'weeks', downtimeSource: 'manual', downtimeYear: new Date().getFullYear(), subsMonthly: 0, equipment: 0,
       ordersPerMonth: 4, goalMonthly: 40000, markup: 20, minPrice: 10000,
       internIncome: 18000, internHours: 12,
       orderNote: '',
@@ -2088,7 +2088,7 @@
   }
 
   function renderForm() {
-    var keys = ['service', 'clientName', 'orderNote', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
+    var keys = ['service', 'clientName', 'orderNote', 'hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions', 'revisionPrice',
       'tax', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
       'internIncome', 'internHours', 'offerDeadline', 'prepayment', 'offerValidity', 'offerClient', 'performer', 'contacts'];
     keys.forEach(function (key) {
@@ -2137,7 +2137,7 @@
   }
 
   function bindFields() {
-    var numeric = ['hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions',
+    var numeric = ['hours', 'rate', 'travelHours', 'travelCost', 'urgency', 'revisions', 'revisionPrice',
       'tax', 'equipment', 'ordersPerMonth', 'goalMonthly', 'markup', 'minPrice',
       'internIncome', 'internHours', 'prepayment', 'offerValidity'];
 
@@ -2426,9 +2426,15 @@
       return;
     }
     var project = isProject() && state.tasks.length > 0;
+    var existing = null, idx = -1;
+    if (state.sourceRecordId) {
+      for (var i = 0; i < state.history.length; i++) {
+        if (state.history[i].id === state.sourceRecordId) { existing = state.history[i]; idx = i; break; }
+      }
+    }
     var record = {
-      id: uid(),
-      createdAt: Date.now(),
+      id: existing ? existing.id : uid(),
+      createdAt: existing ? existing.createdAt : Date.now(),
       service: state.form.service,
       serviceLabel: project ? 'Проект · ' + state.tasks.length + ' ' + pluralTasks(state.tasks.length) : serviceOf(state.form.service).label,
       client: String(state.form.clientName || '').trim(),
@@ -2439,23 +2445,36 @@
       price: Math.round(c.price),
       income: Math.round(c.income),
       eff: Math.round(c.eff),
-      paymentStatus: 'pending',
-      paidAmount: 0,
-      paidAt: null,
+      revisionPrice: Math.max(0, num(state.form.revisionPrice)),
       note: String(state.form.orderNote || ''),
       extraExpenses: [],
       form: Object.assign({}, state.form),
       items: state.items.map(function (it) { return Object.assign({}, it); })
     };
-    state.history.unshift(record);
+    if (existing) {
+      // Загруженный расчёт перезаписывает свою запись: ссылка на отчёт и оплаты остаются.
+      record.paymentStatus = existing.paymentStatus;
+      record.paidAmount = existing.paidAmount;
+      record.paidAt = existing.paidAt;
+      record.extraExpenses = existing.extraExpenses || [];
+      record.reportFacts = existing.reportFacts;
+      state.history[idx] = record;
+      toast('Расчёт обновлён в истории — тот же заказ');
+    } else {
+      record.paymentStatus = 'pending';
+      record.paidAmount = 0;
+      record.paidAt = null;
+      state.history.unshift(record);
+      toast('Расчёт сохранён в историю');
+    }
     state.history = state.history.slice(0, MAX_HISTORY);
     renderHistory();
     persist();
-    toast('Расчёт сохранён в историю');
   }
 
   function loadRecord(record) {
     if (!record) return;
+    state.sourceRecordId = record.id;
     state.form = Object.assign(defaultForm(), record.form || {});
     // Комментарий мог быть дополнен в истории уже после сохранения снимка формы.
     if (typeof record.note === 'string') state.form.orderNote = record.note;
@@ -2478,8 +2497,67 @@
     renderItems();
     recalc();
     scheduleSave();
+    updateFactSync();
     if (window.scrollTo) window.scrollTo({ top: 0, behavior: 'smooth' });
     toast('Расчёт загружен в форму');
+  }
+
+  // Факт из отчёта: карточка-подсказка над кнопкой сохранения.
+  function updateFactSync() {
+    if (!el.factSyncCard) return;
+    var facts = null;
+    if (state.sourceRecordId) {
+      for (var i = 0; i < state.history.length; i++) {
+        if (state.history[i].id === state.sourceRecordId) { facts = state.history[i].reportFacts || null; break; }
+      }
+    }
+    if (!facts || (!facts.hours && !facts.expenses && !facts.revisions)) {
+      el.factSyncCard.hidden = true;
+      return;
+    }
+    var parts = [];
+    if (facts.hours) parts.push('часы ' + fmtNum(facts.hours) + ' ч');
+    if (facts.expenses) parts.push('расходы ' + fmtMoney(facts.expenses));
+    if (facts.revisions) parts.push('правок ' + fmtNum(facts.revisions));
+    var text = 'В отчёте: ' + parts.join(' · ') + '.';
+    if (facts.clientPrice) text += ' Цена клиенту ' + fmtMoney(facts.clientPrice) + '.';
+    if (facts.netIncome) text += ' На руки ' + fmtMoney(facts.netIncome) + '.';
+    el.factSyncText.textContent = text;
+    el.factSyncLink.href = 'report.html?record=' + encodeURIComponent(state.sourceRecordId);
+    el.factSyncCard.hidden = false;
+  }
+
+  function applyFactSync() {
+    if (!state.sourceRecordId) return;
+    var record = null;
+    for (var i = 0; i < state.history.length; i++) {
+      if (state.history[i].id === state.sourceRecordId) { record = state.history[i]; break; }
+    }
+    if (!record || !record.reportFacts) return;
+    var facts = record.reportFacts;
+    var applied = [];
+    if (facts.hours) {
+      var workHours = Math.max(0, Math.round((num(facts.hours) - num(state.form.travelHours)) * 2) / 2);
+      if (isProject() && state.tasks.length) {
+        toast('Часы в отчёте — по всему проекту, распределяйте по задачам вручную');
+      } else {
+        state.form.hours = workHours;
+        applied.push('часы ' + fmtNum(workHours) + ' ч');
+      }
+    }
+    if (facts.revisions) {
+      state.form.revisions = facts.revisions;
+      applied.push('правки ' + fmtNum(facts.revisions));
+    }
+    if (facts.revisionPrice) {
+      state.form.revisionPrice = facts.revisionPrice;
+      applied.push('цена правки ' + fmtMoney(facts.revisionPrice));
+    }
+    renderForm();
+    recalc();
+    scheduleSave();
+    updateFactSync();
+    toast(applied.length ? 'Перенесено из отчёта: ' + applied.join(' · ') : 'Часы уже совпадают с отчётом');
   }
 
   function historyCell(text) {
@@ -2639,6 +2717,17 @@
     wrap.className = 'history-detail';
     wrap.id = 'history-detail-' + record.id;
     var eid = escapeHtml(record.id);
+    var facts = record.reportFacts || null;
+    var factParts = [];
+    if (facts) {
+      if (facts.hours) factParts.push('часы ' + fmtNum(facts.hours) + ' ч');
+      if (facts.expenses) factParts.push('расходы ' + fmtMoney(facts.expenses));
+      if (facts.revisions) factParts.push('правок ' + fmtNum(facts.revisions));
+      if (facts.netIncome) factParts.push('на руки ' + fmtMoney(facts.netIncome));
+    }
+    var factsHtml = factParts.length
+      ? '<div class="history-fact-report"><dt>Факт из отчёта</dt><dd>' + escapeHtml(factParts.join(' · ')) + '</dd></div>'
+      : '';
     var composition = [];
     if (Array.isArray(record.tasks) && record.tasks.length) {
       record.tasks.forEach(function (task) {
@@ -2677,6 +2766,7 @@
           '<div><dt>Доход по смете</dt><dd>' + fmtMoney(record.income) + '</dd></div>' +
           '<div><dt>Расходы после сметы</dt><dd data-history-extra-total>−' + fmtMoney(extraExpenseSum(record)) + '</dd></div>' +
           '<div class="history-fact-net"><dt>На руки фактически</dt><dd data-history-net>' + fmtMoney(netOf(record)) + '</dd></div>' +
+          factsHtml +
         '</dl>' +
       '</div>';
     wrap.querySelector('.history-note').value = record.note || '';
@@ -3650,6 +3740,7 @@
     el.resetBtn.addEventListener('click', function () {
       if (!window.confirm('Сбросить форму? История заказов останется.')) return;
       state.form = defaultForm();
+      state.sourceRecordId = null;
       state.mode = 'order';
       state.tasks = [];
       state.subs = [];
@@ -3661,12 +3752,14 @@
       renderSubs();
       renderItems();
       recalc();
+      updateFactSync();
       persist();
       toast('Форма сброшена');
     });
 
     el.saveBtn.addEventListener('click', saveRecord);
     el.mobileSaveBtn.addEventListener('click', saveRecord);
+    if (el.factSyncBtn) el.factSyncBtn.addEventListener('click', applyFactSync);
     if (el.offerBtn) el.offerBtn.addEventListener('click', openClientOffer);
 
     el.copyBtn.addEventListener('click', function () {
@@ -3891,6 +3984,7 @@
       'historyBody', 'historyEmpty', 'mobilePrice', 'mobileSaveBtn', 'toast', 'hoursRange', 'hoursInput', 'rateRange',
       'rateInput', 'sliderNote', 'priceSliders', 'modeSwitch', 'tasksCard', 'tasksList', 'tasksEmpty', 'tasksTotal',
       'addTaskBtn', 'heroTasks', 'subsList', 'subsEmpty', 'subsTotal', 'addSubBtn', 'history',
+      'factSyncCard', 'factSyncText', 'factSyncBtn', 'factSyncLink',
       'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
       'monthCount', 'monthBar', 'monthNote', 'formulaSteps', 'formulaMaster', 'formulaMode', 'formulaCost',
       'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn'];

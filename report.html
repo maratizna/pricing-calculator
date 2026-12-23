@@ -96,6 +96,11 @@
           <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
           <span class="fact-switch-text"><strong>Выплаты команде — в расходах</strong><small id="includeTeamHint">Выключите, если хотите видеть выплаты отдельно от своих трат.</small></span>
         </label>
+        <div class="fact-rev-price">
+          <label class="fact-rev-price-label" for="revisionPriceInput">Цена правки, ₽</label>
+          <input class="input" id="revisionPriceInput" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+          <small class="fact-rev-price-hint" id="revisionPriceHint">Сколько вы берёте за одну правку сверх плана.</small>
+        </div>
       </div>
       <div class="fact-side">
         <div class="fact-kpi fact-kpi-lead">
@@ -107,8 +112,23 @@
           <div class="fact-kpi"><span>Часов по факту</span><strong id="actualHoursValue">—</strong><small id="actualHoursHint"></small></div>
           <div class="fact-kpi fact-kpi-revisions"><span>Правок и итераций</span><strong id="actualRevisionsValue">—</strong><small id="actualRevisionsHint"></small></div>
           <div class="fact-kpi fact-kpi-team"><span>Команде</span><strong id="teamDebtValue">0 ₽</strong><small id="teamDebtHint"></small></div>
+          <div class="fact-kpi fact-kpi-price"><span>Цена клиенту</span><strong id="clientPriceValue">—</strong><small id="clientPriceHint"></small></div>
+          <div class="fact-kpi fact-kpi-net"><span>На руки по отчёту</span><strong id="netIncomeValue">—</strong><small id="netIncomeHint"></small></div>
         </div>
       </div>
+    </section>
+
+    <section class="tariffs no-print" id="tariffsSection" aria-labelledby="tariffsTitle" hidden>
+      <header class="tariffs-head">
+        <div>
+          <p class="kicker">Расходы в токенах</p>
+          <h2 id="tariffsTitle">Тарифы: пакеты токенов</h2>
+        </div>
+        <button class="btn btn-ghost btn-small" id="tariffsAddBtn" type="button">+ Пакет</button>
+      </header>
+      <p class="tariffs-sub">Сервисы продают токены пакетами по разной цене. Добавьте купленные пакеты — строки расходов «в токенах» посчитаются в рубли по тарифу автоматически.</p>
+      <div class="tariff-list" id="tariffList"></div>
+      <p class="tariffs-hint" id="tariffsHint" hidden></p>
     </section>
 
     <section class="team-summary" aria-labelledby="teamSummaryTitle">
@@ -154,6 +174,11 @@
     </section>
 
     <div id="generalExpenses"></div>
+
+    <div class="report-bottom no-print">
+      <button class="btn btn-secondary" id="addTaskBtn" type="button">+ Задача в смету</button>
+      <p class="report-bottom-note">Задача добавится в сохранённый расчёт заказа и появится в отчёте: часы 0, ставка — как в среднем по смете. Общие расходы добавляются в блоке выше.</p>
+    </div>
 
     <footer class="report-footnote">Отчёт хранится только в этом браузере и не меняет цену заказа в истории. Его можно сохранить в резервной копии JSON на странице расчёта.</footer>
   </div>
