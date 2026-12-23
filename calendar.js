@@ -224,8 +224,6 @@
     }
     setText('sumHint', hint);
 
-    var cta = document.querySelector('.cal-summary .btn-primary');
-    if (cta) cta.href = 'index.html?downtime=calendar&year=' + view.year + '#calc';
   }
 
   function renderAll() {
@@ -244,6 +242,17 @@
     els.modeList = $('modeList');
     els.dayActions = $('dayActions');
     els.calToast = $('calToast');
+    var cta = document.querySelector('.cal-summary .btn-primary');
+    if (cta) cta.addEventListener('click', function () {
+      var orders = window.PricingOrders;
+      if (!orders) return;
+      try {
+        var stats = cal.stats(data, view.year);
+        var profile = orders.readProfile(window.localStorage);
+        profile.nonWorkingWeeks = Math.min(51, Math.round(stats.weeks * 10) / 10);
+        orders.writeProfile(window.localStorage, profile);
+      } catch (e) { /* страница ставки откроется и без сохранения */ }
+    });
 
     if (els.calGrid) {
       els.calGrid.addEventListener('click', function (event) {

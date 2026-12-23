@@ -1,11 +1,13 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Сервисы и токены — Калькулятор цен</title>
-<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
-<link rel="stylesheet" href="app.css?v=20261223-clear6">
-<script src="services-core.js?v=20261223-clear6" defer></script>
-<script src="services.js?v=20261223-clear6" defer></script>
+<link rel="stylesheet" href="tokens.css?v=20261223-orders2">
+<link rel="stylesheet" href="app.css?v=20261223-orders2">
+<script src="services-core.js?v=20261223-orders2" defer></script>
+<script src="services.js?v=20261223-orders2" defer></script>
 <style>
+.brand { color: var(--ink); text-decoration: none; }
+.brand:hover { text-decoration: none; }
 .services-page{max-width:1080px;margin:0 auto;padding:32px 24px 90px}
 .services-page h1{font-size:var(--text-3xl);margin:8px 0 8px}
 .services-lead{color:var(--muted);line-height:1.55;max-width:78ch;margin:0 0 20px}
@@ -32,13 +34,18 @@
 .services-page .services-link{display:inline-flex;align-items:center;min-height:24px;color:var(--accent);text-decoration:none;font-size:var(--text-base)}
 .services-top-label{font-size:var(--text-base)}
 .service-add-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
-@media(max-width:620px){.services-page{padding:20px 14px 60px}.services-page h1{font-size:var(--text-xl)}.purchase-row{grid-template-columns:1fr 1fr}.purchase-row label:first-child{grid-column:1/-1}.service-fields label{flex-basis:100%}}
+.operations{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.operations h3{font-size:var(--text-base);margin:0 0 8px}
+.operation-row{display:grid;grid-template-columns:minmax(0,1fr) 160px 36px;gap:8px;align-items:end;margin-bottom:8px}
+.operation-row label{font-size:var(--text-xs);color:var(--muted)}
+.operation-row input{width:100%;margin-top:5px}
+@media(max-width:620px){.services-page{padding:20px 14px 60px}.services-page h1{font-size:var(--text-xl)}.purchase-row{grid-template-columns:1fr 1fr}.purchase-row label:first-child{grid-column:1/-1}.service-fields label{flex-basis:100%}.operation-row{grid-template-columns:1fr 1fr}.operation-row label:first-child{grid-column:1/-1}}
 </style></head><body>
-<header class="topbar"><div class="brand"><span class="brand-mark">₽</span><span class="brand-name">Калькулятор цен</span></div><nav class="topnav" aria-label="Разделы"><a href="index.html">Расчёт</a><a href="history.html">История</a><a href="report.html">Факт по заказу</a><a href="services.html" aria-current="page">Сервисы и токены</a></nav></header>
+<header class="topbar"><a class="brand" href="index.html" aria-label="Калькулятор цен — заказы"><span class="brand-mark" aria-hidden="true">₽</span><span class="brand-name">Калькулятор цен</span></a><nav class="topnav" aria-label="Разделы"><a href="index.html">Заказы</a><a href="timer.html">Время</a><a href="services.html" aria-current="page">Сервисы и токены</a><a href="rate.html">Моя ставка</a></nav></header>
 <main class="services-page">
-<a class="services-link" href="index.html">← В калькулятор</a>
+<a class="services-link" href="index.html">← Все заказы</a>
 <h1>Сервисы и токены</h1>
-<p class="services-lead">Внесите покупки токенов — калькулятор покажет цену одного токена и остаток. В «Факте по заказу» выберите сервис и укажите, сколько токенов потратили: сумма по заказу посчитается сама. Данные хранятся только в этом браузере.</p>
+<p class="services-lead">Покупки токенов, цена одного токена и остаток — здесь. В заказе выберите сервис и операцию или укажите число токенов вручную: стоимость попадёт в план и факт по заказу. Данные хранятся только в этом браузере.</p>
 <div class="services-top"><div><span class="services-top-label" id="globalModeLabel">Цена токена для расчётов:</span><div class="mode-buttons" role="group" aria-label="Как считать цену токена по умолчанию"><button type="button" id="modeAverage" data-global-mode="average" aria-pressed="true">Средняя за всё время</button><button type="button" id="modeLatest" data-global-mode="latest" aria-pressed="false">Последняя покупка</button></div></div></div>
 <div id="servicesList"></div>
 <p class="empty" id="servicesEmpty">Пока нет сервисов. Добавьте первый — например, сервис генерации видео или изображений — и внесите покупки токенов.</p>

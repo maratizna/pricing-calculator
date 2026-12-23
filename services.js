@@ -44,6 +44,13 @@
           '<button class="icon-btn" type="button" data-action="remove-purchase" title="Удалить покупку" aria-label="Удалить покупку">×</button>' +
         '</div>';
       }).join('');
+      var opRows = (Array.isArray(svc.operations) ? svc.operations : []).map(function (op) {
+        return '<div class="operation-row" data-operation-id="' + esc(op.id) + '">' +
+          '<label>Название операции<input class="input" type="text" data-op-field="name" maxlength="120" value="' + esc(op.name || '') + '" placeholder="Например, клип 5 секунд"></label>' +
+          '<label>Токенов<input class="input" type="text" inputmode="decimal" autocomplete="off" data-op-field="tokens" value="' + esc(op.tokens || '') + '" placeholder="177"></label>' +
+          '<button class="icon-btn" type="button" data-action="remove-operation" title="Удалить операцию" aria-label="Удалить операцию">×</button>' +
+        '</div>';
+      }).join('');
       return '<section class="service-card" data-service-id="' + esc(svc.id) + '">' +
         '<div class="service-head"><label>Название сервиса<input class="input" type="text" data-svc-field="name" value="' + esc(svc.name || '') + '" maxlength="120" placeholder="Например, Kling или Midjourney"></label>' +
         '<button class="btn btn-ghost btn-small" type="button" data-action="remove-service">Удалить сервис</button></div>' +
@@ -51,6 +58,9 @@
         '<div class="service-fields"><label>Цена токена для этого сервиса<select class="select" data-svc-field="mode"><option value=""' + (svc.mode === '' ? ' selected' : '') + '>Как выбрано выше</option><option value="average"' + (svc.mode === 'average' ? ' selected' : '') + '>Средняя за всё время</option><option value="latest"' + (svc.mode === 'latest' ? ' selected' : '') + '>Последняя покупка</option></select></label>' +
         '<label>Остаток вручную, токенов<input class="input" type="text" inputmode="decimal" autocomplete="off" data-svc-field="manualRemaining" value="' + esc(svc.manualRemaining === null || svc.manualRemaining === undefined ? '' : svc.manualRemaining) + '" placeholder="Авто: ' + esc(String(Math.max(0, Store.totalTokens(svc) - consumed))) + '"></label>' +
         '<button class="btn btn-ghost btn-small" type="button" data-action="auto-remaining"' + (svc.manualRemaining === null || svc.manualRemaining === undefined ? ' disabled' : '') + '>Считать автоматически</button></div>' +
+        '<div class="operations"><h3>Операции</h3><p class="service-empty-sm">Сохраните типовые операции: в заказе одна операция подставит количество токенов и посчитает цену.</p>' +
+        '<div class="operation-list">' + opRows + '</div>' +
+        '<div class="purchase-actions"><button class="btn btn-ghost btn-small" type="button" data-action="add-operation">+ Операция</button></div></div>' +
         '<div class="purchases"><h3>Покупки токенов</h3>' + (rows || '<p class="service-empty-sm">Покупок пока нет — добавьте размер пакета и сумму.</p>') +
         '<div class="purchase-actions"><button class="btn btn-ghost btn-small" type="button" data-action="add-purchase">+ Покупка</button></div></div>' +
       '</section>';
@@ -69,6 +79,16 @@
     var t = event.target; if (!t || !t.getAttribute) return;
     var card = t.closest('[data-service-id]'); if (!card) return;
     var svc = Store.find(data, card.getAttribute('data-service-id')); if (!svc) return;
+    var opRow = t.closest('[data-operation-id]');
+    if (opRow) {
+      var opId = opRow.getAttribute('data-operation-id');
+      var opList = Array.isArray(svc.operations) ? svc.operations : (svc.operations = []);
+      var op = opList.find(function (x) { return String(x.id) === String(opId); }); if (!op) return;
+      var opField = t.getAttribute('data-op-field');
+      if (opField === 'name') op.name = t.value.slice(0, 120);
+      else if (opField === 'tokens') { var opt = t.value.trim(); op.tokens = opt === '' ? 0 : Math.max(0, Number(opt.replace(/\s/g, '').replace(',', '.')) || 0); }
+      save(); return;
+    }
     var field = t.getAttribute('data-svc-field'); if (!field) return;
     if (field === 'name') { svc.name = t.value.slice(0, 120); save(); return; }
     if (field === 'manualRemaining') {
@@ -99,12 +119,26 @@
     var action = actionBtn.getAttribute('data-action');
     var card = actionBtn.closest('[data-service-id]');
     if (action === 'add-service') {
-      var svcNew = { id: Store.id(), name: '', mode: '', purchases: [], manualRemaining: null };
+      var svcNew = { id: Store.id(), name: '', mode: '', purchases: [], operations: [], manualRemaining: null };
       data.services.push(svcNew); save(); draw();
       var input = list.querySelector('[data-service-id="' + svcNew.id + '"] [data-svc-field="name"]'); if (input) input.focus(); return;
     }
     if (!card) return;
     var svc = Store.find(data, card.getAttribute('data-service-id')); if (!svc) return;
+    if (action === 'add-operation') {
+      if (!Array.isArray(svc.operations)) svc.operations = [];
+      var newOp = { id: Store.opId(), name: '', tokens: 0 };
+      svc.operations.push(newOp); save(); draw();
+      var opRows = list.querySelectorAll('[data-service-id="' + svc.id + '"] [data-operation-id]');
+      var lastOp = opRows[opRows.length - 1]; if (lastOp) { var opInput = lastOp.querySelector('[data-op-field="name"]'); if (opInput) opInput.focus(); }
+      return;
+    }
+    if (action === 'remove-operation') {
+      var delRow = actionBtn.closest('[data-operation-id]'); if (!delRow) return;
+      var delId = delRow.getAttribute('data-operation-id');
+      svc.operations = (svc.operations || []).filter(function (x) { return String(x.id) !== String(delId); });
+      save(); draw(); return;
+    }
     if (action === 'remove-service') {
       if (!window.confirm('Удалить сервис «' + (svc.name || 'без названия') + '»? Строки отчётов сохранят уже посчитанную цену.')) return;
       data.services = data.services.filter(function (s) { return String(s.id) !== String(svc.id); }); save(); draw(); return;
@@ -121,7 +155,7 @@
   });
   window.addEventListener('storage', function (e) { if (e.key === Store.KEY || e.key === REPORTS_KEY) { data = Store.read(localStorage); draw(); } });
   document.getElementById('addService').addEventListener('click', function () {
-    var svcNew = { id: Store.id(), name: '', mode: '', purchases: [], manualRemaining: null };
+    var svcNew = { id: Store.id(), name: '', mode: '', purchases: [], operations: [], manualRemaining: null };
     data.services.push(svcNew); save(); draw();
     var input = list.querySelector('[data-service-id="' + svcNew.id + '"] [data-svc-field="name"]'); if (input) input.focus();
   });

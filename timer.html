@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Таймер работы — Калькулятор цен</title>
 <meta name="description" content="Таймер для учёта времени по заказам и задачам: пауза, отмена и итоги по каждому проекту.">
-<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
-<link rel="stylesheet" href="timer.css?v=20261223-clear6">
-<link rel="stylesheet" href="calendar-ui.css?v=20261223-clear6">
-<script src="calendar-core.js" defer></script>
-<script src="calendar-ui.js?v=20261223-clear6" defer></script>
-<script src="timer.js" defer></script>
+<link rel="stylesheet" href="tokens.css?v=20261223-orders2">
+<link rel="stylesheet" href="timer.css?v=20261223-orders2">
+<link rel="stylesheet" href="calendar-ui.css?v=20261223-orders2">
+<script src="calendar-core.js?v=20261223-orders2" defer></script>
+<script src="calendar-ui.js?v=20261223-orders2" defer></script>
+<script src="timer.js?v=20261223-orders2" defer></script>
 </head>
 <body>
 
@@ -20,16 +20,14 @@
     <span class="brand-name">Калькулятор цен</span>
   </a>
   <nav class="topnav" aria-label="Разделы">
-    <a href="index.html">Расчёт</a>
-    <a href="history.html">История</a>
-    <a href="calendar.html">Календарь</a>
-    <a href="timer.html" class="is-active" aria-current="page">Таймер</a>
-    <a href="report.html" title="Что фактически сделано, расходы и выплаты команде">Факт по заказу</a>
-  <a href="services.html">Сервисы и токены</a>
+    <a href="index.html">Заказы</a>
+    <a href="timer.html" class="is-active" aria-current="page">Время</a>
+    <a href="services.html">Сервисы и токены</a>
+    <a href="rate.html">Моя ставка</a>
   </nav>
   <div class="topbar-right">
     <span class="save-status" id="timerStatus" aria-live="polite">Хранится в браузере</span>
-    <a class="btn btn-ghost btn-small" href="index.html">В расчёт</a>
+    <a class="btn btn-ghost btn-small" href="index.html">К заказам</a>
   </div>
 </header>
 
@@ -83,7 +81,7 @@
       </header>
       <div class="setup-fields" id="setupFields">
         <label class="field">
-          <span class="field-label">Заказ из истории</span>
+          <span class="field-label">Заказ</span>
           <select class="select timer-select" id="recordSelect" aria-label="Заказ из истории"></select>
         </label>
         <label class="field">
@@ -93,8 +91,8 @@
       </div>
       <div class="setup-empty" id="noRecords" hidden>
         <strong>Пока нет сохранённых заказов</strong>
-        <p>Сохраните расчёт в историю — после этого заказ и его задачи станут доступны таймеру.</p>
-        <a class="setup-link" href="history.html">Перейти к калькулятору и сохранить заказ →</a>
+        <p>Создайте заказ — его строки станут доступны таймеру.</p>
+        <a class="setup-link" href="order.html?new=1">Создать первый заказ →</a>
       </div>
       <p class="setup-hint" id="setupHint"></p>
     </section>
@@ -160,7 +158,7 @@
         </label>
         <p class="cal-field-error" id="calFileError" role="alert" hidden></p>
       </div>
-      <p class="cal-privacy">Ссылка iCal и события хранятся только в этом браузере и не попадают в JSON-бэкап. Ссылка даёт доступ к календарю — не пересылайте её и не публикуйте.</p>
+<p class="cal-privacy">Ссылка iCal и события хранятся только в этом браузере. Ссылка даёт доступ к календарю — не пересылайте её и не публикуйте.</p>
     </div>
 
     <div class="cal-upcoming-head" id="calUpcomingHead" hidden>
@@ -183,7 +181,7 @@
     <p class="sessions-limit" id="sessionsLimitNote" hidden>Показаны 30 последних замеров. В итогах учтены все.</p>
   </section>
 
-  <p class="timer-footnote">Итог попадает в историю только после кнопки «Завершить и записать». <a href="history.html">Открыть историю заказов</a>, <a href="report.html">«Факт по заказу»</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
+  <p class="timer-footnote">Итог попадает в факт по заказу только после кнопки «Завершить и записать». <a href="index.html">Открыть заказы</a> или <a href="calendar.html">перейти в календарь простоев</a>.</p>
 </main>
 
 <div class="toast" id="timerToast" role="status" aria-live="polite"></div>
