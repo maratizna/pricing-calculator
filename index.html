@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Калькулятор цен — подработки и услуги</title>
 <meta name="description" content="Сколько должна стоить ваша работа: время, дорога, генерация в рублях, налог, подписки и цель по доходу.">
-<link rel="stylesheet" href="tokens.css?v=20261223-clear6">
-<link rel="stylesheet" href="app.css?v=20261223-clear6">
+<link rel="stylesheet" href="tokens.css?v=20261224-actual1">
+<link rel="stylesheet" href="app.css?v=20261224-actual1">
 <script src="calendar-data.js" defer></script>
 <script src="people-core.js" defer></script>
-<script src="report-core.js?v=20261223-clear6" defer></script>
-<script src="order-versions.js?v=20261223-clear6" defer></script>
-<script src="services-core.js?v=20261223-clear6" defer></script>
-<script src="app.js?v=20261223-clear6" defer></script>
+<script src="report-core.js?v=20261224-actual1" defer></script>
+<script src="order-versions.js?v=20261224-actual1" defer></script>
+<script src="services-core.js?v=20261224-actual1" defer></script>
+<script src="app.js?v=20261224-actual1" defer></script>
 <link rel="stylesheet" href="nav-tabs.css?v=20261224-tabs1">
 <script src="nav-tabs.js?v=20261224-tabs1" defer></script>
 </head>
@@ -52,6 +52,10 @@
       <div class="price-top">
         <p class="price-label" id="priceLabel">Цена клиенту</p>
         <span class="price-badge" id="priceBadge">расчёт</span>
+        <div class="price-method" id="priceMethod" role="group" aria-label="Что показать в итоге" hidden>
+          <button class="price-method-btn" type="button" data-price-method="fact" aria-pressed="false">По факту</button>
+          <button class="price-method-btn" type="button" data-price-method="plan" aria-pressed="false">По смете</button>
+        </div>
       </div>
       <p class="price-value" id="priceValue" aria-live="polite">0 ₽</p>
       <p class="price-hint" id="priceHint">Укажите время и ставку</p>
@@ -526,13 +530,13 @@
     <button class="pin-close formula-pin-close" type="button" data-pin-close aria-label="Закрыть формулу">×</button>
     <header class="card-head">
       <h2 id="formulaTitle">Как считается цена</h2>
-      <p class="card-note">10 шагов с вашими числами — нажмите на значение, чтобы изменить</p>
+      <p class="card-note" id="formulaNote">10 шагов с вашими числами — нажмите на значение, чтобы изменить</p>
       <button class="card-toggle" type="button" aria-expanded="true" aria-label="Свернуть блок"><span class="chev" aria-hidden="true"></span></button>
     </header>
 
     <div class="formula-summary">
       <div class="formula-summary-item">
-        <span>Работа и расходы</span>
+        <span id="formulaCostLabel">Работа и расходы</span>
         <strong id="formulaCost">0 ₽</strong>
       </div>
       <div class="formula-summary-item">

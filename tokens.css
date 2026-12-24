@@ -47,6 +47,10 @@
   --on-dark-track: rgba(255, 255, 255, 0.18);
   --on-dark-glow: rgba(255, 255, 255, 0.4);
   --on-dark-hover: rgba(255, 255, 255, 0.08);
+  --fact-net: #93C5FD;
+  --fact-costs: #64748B;
+  --fact-accent-line: rgba(147, 197, 253, 0.45);
+  --fact-accent-wash: rgba(147, 197, 253, 0.12);
   --bg-glass: rgba(250, 249, 247, 0.94);
   --overlay: rgba(28, 25, 23, 0.06);
 

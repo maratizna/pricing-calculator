@@ -173,7 +173,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 var(--space-6) 96px; }
 .version-actions .input, .executor-add .input { flex: 1 1 200px; min-width: 0; }
 .executor-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .executor-chip { display: inline-flex; align-items: center; gap: 7px; background: var(--accent-soft); color: var(--accent-strong); border: 1px solid var(--accent-line); border-radius: 99px; padding: 5px 10px; font-size: var(--text-label); }
-.executor-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: var(--text-lg); line-height: 1; padding: 0; }
+.executor-chip button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; border: 0; background: none; color: inherit; cursor: pointer; font-size: var(--text-lg); line-height: 1; padding: 0; }
 
 .price-kpis {
   display: grid;
@@ -2280,3 +2280,45 @@ body.history-page .pin-dock, body.history-page .pin-backdrop { display: none !im
 
 /* На средних десктопах плавающая кнопка закрывала цифры: там формула открывается из закреплённой шапки. */
 @media (min-width: 901px) and (max-width: 1439px) { .pin-dock { display: none; } }
+
+/* ---------- Итог по факту / по смете в верхней карточке ---------- */
+.price-top { flex-wrap: wrap; }
+.price-badge.is-fact {
+  color: var(--fact-net);
+  border-color: var(--fact-accent-line);
+  background: var(--fact-accent-wash);
+}
+.price-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--on-dark-line-strong);
+  border-radius: var(--radius-full);
+  background: var(--on-dark-hover);
+}
+.price-method[hidden] { display: none !important; }
+.price-method-btn {
+  min-height: var(--control-sm);
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--on-dark-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.price-method-btn:hover { color: var(--on-dark); }
+.price-method-btn.is-active { background: var(--on-dark); color: var(--dark); }
+.price-method-btn:focus-visible { outline: 2px solid var(--on-dark); outline-offset: 2px; }
+.ps-seg.ps-fact-net, .ps-fact-net .ps-swatch { background: var(--fact-net); }
+.ps-seg.ps-fact-costs, .ps-fact-costs .ps-swatch { background: var(--fact-costs); }
+@media (max-width: 720px) {
+  .price-method { order: 3; flex: 1 0 100%; display: flex; margin-left: 0; margin-top: 4px; }
+  .price-method-btn { flex: 1; }
+}

@@ -43,6 +43,9 @@
   var saveTimer = null;
   var lastCalc = null;
   var lastFormula = null;
+  // Что показывать в верхней карточке цены: факт из отчёта или смету. Не сохраняется:
+  // при открытии заказа по умолчанию показываем факт, если он уже заполнен.
+  var priceMethod = 'fact';
   var el = {};
   var openTasks = {};
   var openHistory = {};
@@ -537,9 +540,20 @@
     parent.appendChild(row);
   }
 
-  function renderBreakdown(c) {
+  function renderBreakdown(c, actual) {
     var list = el.detailsList;
     while (list.firstChild) list.removeChild(list.firstChild);
+
+    if (actual) {
+      if (actual.hasHours) bdRow(list, 'Часов по факту', fmtHours(actual.hours));
+      if (actual.hasExpenses) bdRow(list, 'Прямые расходы по факту', fmtMoney(actual.expenses));
+      if (actual.hasRevisions) bdRow(list, 'Правки по факту', fmtNum(actual.revisions) + ' ' + pluralRounds(num(actual.revisions)));
+      bdRow(list, 'Цена клиенту по факту', fmtMoney(actual.price), true);
+      el.bdIncome.textContent = fmtMoney(actual.income);
+      el.sumBadge.textContent = 'по факту · из отчёта';
+      el.summaryHint.textContent = 'Цифры из «Факта по заказу». Чтобы изменить смету, переключитесь на «По смете».';
+      return;
+    }
 
     if (c.project) {
       bdRow(list, 'Работа: ' + c.taskCount + ' ' + pluralTasks(c.taskCount) +
@@ -571,9 +585,10 @@
     return (p < 10 ? p.toFixed(1) : p.toFixed(0)).replace('.', ',') + '%';
   }
 
-  function renderPriceStructure(c) {
+  function renderPriceStructure(c, actual) {
     var root = el.priceStructure;
     if (!root) return;
+    if (actual) { renderActualPriceStructure(actual); return; }
     if (!(c.price > 0) || !isFinite(c.price)) {
       root.hidden = true;
       root.innerHTML = '';
@@ -619,6 +634,45 @@
   }
 
   var formulaStepOpen = {};
+
+  function renderActualPriceStructure(actual) {
+    var root = el.priceStructure;
+    if (!root) return;
+    if (!(actual.price > 0) || !isFinite(actual.price) || actual.income < 0 || actual.income > actual.price) {
+      root.hidden = true;
+      root.innerHTML = '';
+      return;
+    }
+    var rows = [
+      { key: 'fact-net', name: 'Вам на руки', value: Math.max(0, actual.income) },
+      { key: 'fact-costs', name: 'Расходы, налоги и команда', value: Math.max(0, actual.price - actual.income) }
+    ];
+    var total = 0;
+    rows.forEach(function (row) { total += row.value; });
+    if (!(total > 0)) { root.hidden = true; root.innerHTML = ''; return; }
+    var shown = rows.map(function (row) { return Math.max(0, Math.floor(row.value + 1e-7)); });
+    var shownTotal = shown.reduce(function (sum, value) { return sum + value; }, 0);
+    var remainder = Math.round(total) - shownTotal;
+    var order = rows.map(function (row, index) { return { index: index, fraction: row.value - shown[index] }; })
+      .sort(function (a, b) { return b.fraction - a.fraction; });
+    for (var i = 0; i < order.length && remainder > 0; i++) { shown[order[i].index]++; remainder--; }
+    for (var j = order.length - 1, left = -remainder; j >= 0 && left > 0; j--) {
+      if (shown[order[j].index] > 0) { shown[order[j].index]--; left--; }
+    }
+    var bar = '<div class="ps-bar" aria-hidden="true">' + rows.filter(function (row) { return row.value > 0.004; }).map(function (row) {
+      return '<span class="ps-seg ps-' + row.key + '" style="width:' + (row.value / total * 100).toFixed(2) + '%"></span>';
+    }).join('') + '</div>';
+    var legend = '<ul class="ps-legend">' + rows.map(function (row, index) {
+      return '<li class="ps-item ps-' + row.key + (row.value > 0.004 ? '' : ' is-zero') + '">' +
+        '<span class="ps-swatch" aria-hidden="true"></span>' +
+        '<span class="ps-name">' + row.name + '</span>' +
+        '<span class="ps-pct">' + psPercent(row.value, total) + '</span>' +
+        '<span class="ps-value">' + fmtMoney(shown[index]) + '</span>' +
+        '</li>';
+    }).join('') + '</ul>';
+    root.innerHTML = '<div class="ps-head"><span class="ps-title">Структура цены</span><span class="ps-note">по факту из отчёта</span></div>' + bar + legend;
+    root.hidden = false;
+  }
 
   function formulaBtn(value, focus, label) {
     return '<button class="formula-var" type="button" data-focus="' + focus + '" aria-label="' +
@@ -702,12 +756,16 @@
   function formulaPlainText() {
     if (!lastFormula) return '';
     var c = lastCalc || compute();
-    return 'Формула цены\n\n' + lastFormula.master + '\n\nШаги:\n' + lastFormula.steps.join('\n') +
-      '\n\nИтог: клиенту ' + fmtMoney(c.price) + ', на руки ' + fmtMoney(c.income) + ', за час ' + fmtMoney(c.eff) + '.';
+    var totals = lastFormula.totals || { price: c.price, income: c.income, eff: c.eff };
+    return (lastFormula.title || 'Формула цены') + '\n\n' + lastFormula.master + '\n\nШаги:\n' + lastFormula.steps.join('\n') +
+      '\n\nИтог: клиенту ' + fmtMoney(totals.price) + ', на руки ' + fmtMoney(totals.income) + ', за час ' + fmtMoney(totals.eff) + '.';
   }
 
-  function renderFormula(c) {
+  function renderFormula(c, actual) {
     if (!el.formulaSteps) return;
+    if (el.formulaCostLabel) el.formulaCostLabel.textContent = 'Работа и расходы';
+    if (el.formulaNote) el.formulaNote.textContent = '10 шагов с вашими числами — нажмите на значение, чтобы изменить';
+    if (actual) { renderActualFormula(c, actual); return; }
     var steps = [];
     var hoursFocus = c.project ? 'addTaskBtn' : 'hours';
 
@@ -911,12 +969,148 @@
     }
     updateFormulaToggleLabel();
 
-    lastFormula = { master: master, steps: steps.map(function (step) { return step.plain; }) };
+    lastFormula = { master: master, steps: steps.map(function (step) { return step.plain; }), totals: { price: c.price, income: c.income, eff: c.eff } };
+  }
+
+  function renderActualFormula(c, actual) {
+    var steps = [];
+    var revisionsText = actual.hasRevisions ? fmtNum(actual.revisions) + ' ' + pluralRounds(num(actual.revisions)) : '—';
+    var factRows = formulaRow('Цена клиенту по смете', fmtMoney(c.price)) +
+      formulaRow('Цена клиенту по факту', fmtMoney(actual.price));
+    if (actual.hasHours) factRows += formulaRow('Часов по факту', fmtHours(actual.hours));
+    if (actual.hasExpenses) factRows += formulaRow('Прямые расходы по факту', fmtMoney(actual.expenses));
+    if (actual.hasRevisions) factRows += formulaRow('Правки по факту', revisionsText);
+    var factPlain = 'Смета ' + fmtMoney(c.price) + '; по факту ' + fmtMoney(actual.price) +
+      (actual.hasHours ? '; часов ' + fmtHours(actual.hours) : '') +
+      (actual.hasExpenses ? '; прямых расходов ' + fmtMoney(actual.expenses) : '') +
+      (actual.hasRevisions ? '; правок ' + fmtNum(actual.revisions) : '');
+    steps.push(formulaStep('fact', '01', 'Цена по факту', fmtMoney(actual.price),
+      'Смета: <strong>' + fmtMoney(c.price) + '</strong> → по факту: <strong>' + fmtMoney(actual.price) + '</strong>',
+      factRows, factPlain,
+      'Данные из «Факта по заказу». Часы — все фактические часы проекта; пустые поля отчёта заменяются значениями сметы.'));
+
+    var deductions = actual.price - actual.income;
+    steps.push(formulaStep('income', '02', 'На руки', fmtMoney(actual.income),
+      '<strong>' + fmtMoney(actual.price) + '</strong> − ' + fmtMoney(deductions) + ' (расходы, налоги и команда) = <strong>' + fmtMoney(actual.income) + '</strong>',
+      formulaRow('Цена клиенту', fmtMoney(actual.price)) +
+        formulaRow('Расходы, налоги и команда', fmtMoney(deductions)) +
+        formulaRow('На руки', fmtMoney(actual.income)),
+      fmtMoney(actual.price) + ' − ' + fmtMoney(deductions) + ' = ' + fmtMoney(actual.income),
+      '«Расходы, налоги и команда» — всё, что отчёт вычитает из цены клиенту: прямые траты, налог и выплаты команде.'));
+
+    if (actual.hours > 0) {
+      steps.push(formulaStep('hourly', '03', 'За час', fmtMoney(actual.eff) + '/ч',
+        '<strong>' + fmtMoney(actual.income) + '</strong> / <strong>' + fmtHours(actual.hours) + '</strong> = <strong>' + fmtMoney(actual.eff) + '/ч</strong>',
+        formulaRow('На руки', fmtMoney(actual.income)) + formulaRow('Часов по факту', fmtHours(actual.hours)) +
+          formulaRow('За час', fmtMoney(actual.eff)),
+        fmtMoney(actual.income) + ' / ' + fmtHours(actual.hours) + ' = ' + fmtMoney(actual.eff) + '/ч'));
+    } else {
+      steps.push(formulaStep('hourly', '03', 'За час', '—', 'Часов по факту нет — ставку в час не считаем.',
+        formulaRow('На руки', fmtMoney(actual.income)) + formulaRow('Часов', '—'),
+        'часов нет: ставка не считается'));
+    }
+
+    if (actual.income > 0 && actual.goal > 0) {
+      steps.push(formulaStep('goal', '04', 'До цели', actual.ordersNeeded + ' ' + plural(actual.ordersNeeded),
+        'ceil(<strong>' + fmtMoney(actual.goal) + '</strong> / <strong>' + fmtMoney(actual.income) + '</strong>) = <strong>' + actual.ordersNeeded + ' ' + plural(actual.ordersNeeded) + '</strong>',
+        formulaRow('Цель в месяц', fmtMoney(actual.goal)) +
+          formulaRow('На руки с заказа', fmtMoney(actual.income)) +
+          formulaRow('Нужно заказов', actual.ordersNeeded + ' ' + plural(actual.ordersNeeded)) +
+          formulaRow('Оборот', fmtMoney(actual.ordersNeeded * actual.price)),
+        fmtMoney(actual.goal) + ' / ' + fmtMoney(actual.income) + ' = ' + actual.ordersNeeded,
+        'Столько фактических заказов нужно в месяц, чтобы выйти на цель по деньгам на руки.'));
+    } else {
+      steps.push(formulaStep('goal', '04', 'До цели', '—',
+        'Цель ' + fmtMoney(actual.goal) + ' / на руки ' + fmtMoney(actual.income) + ' — не делится.',
+        formulaRow('Цель в месяц', fmtMoney(actual.goal)) + formulaRow('На руки с заказа', fmtMoney(actual.income)) +
+          formulaRow('Нужно заказов', '—'),
+        'цель или доход на руки равны нулю — заказы не считаются',
+        'Нужны положительный доход на руки и заданная цель в месяц.'));
+    }
+
+    var master = 'По факту из отчёта:\n' +
+      '  Клиенту = ' + fmtMoney(actual.price) + '\n' +
+      '  На руки = ' + fmtMoney(actual.income) + '\n' +
+      '  Часов = ' + fmtHours(actual.hours) + '\n' +
+      '  За час = ' + fmtMoney(actual.eff) + '/ч' +
+      (actual.goal > 0 && actual.income > 0 ? '\n  До цели = ' + actual.ordersNeeded + ' ' + plural(actual.ordersNeeded) : '');
+    el.formulaSteps.innerHTML = steps.map(function (step) { return step.html; }).join('');
+    el.formulaMaster.textContent = master;
+    el.formulaMode.textContent = 'по факту · из отчёта';
+    if (el.formulaCostLabel) el.formulaCostLabel.textContent = 'Расходы, налоги и команда';
+    if (el.formulaNote) el.formulaNote.textContent = 'Фактические числа из отчёта — без пересчёта сметы.';
+    el.formulaCost.textContent = fmtMoney(Math.max(0, deductions));
+    el.formulaPrice.textContent = fmtMoney(actual.price);
+    el.formulaIncome.textContent = fmtMoney(actual.income);
+    el.formulaEff.textContent = fmtMoney(actual.eff);
+    el.formulaMinNote.textContent = 'Данные обновляются при сохранении в «Факте по заказу».';
+
+    var nodes = el.formulaSteps.querySelectorAll('.formula-step');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (node) {
+        var key = node.getAttribute('data-step');
+        node.open = formulaStepOpen[key] !== false;
+        node.addEventListener('toggle', function () {
+          formulaStepOpen[key] = node.open;
+          updateFormulaToggleLabel();
+        });
+      })(nodes[i]);
+    }
+    updateFormulaToggleLabel();
+    lastFormula = { title: 'Формула по факту', master: master, steps: steps.map(function (step) { return step.plain; }), totals: { price: actual.price, income: actual.income, eff: actual.eff } };
+  }
+
+  function syncPriceMethodUi(hasFacts, useFact) {
+    if (!el.priceMethod) return;
+    el.priceMethod.hidden = !hasFacts;
+    var btns = el.priceMethod.querySelectorAll('[data-price-method]');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-price-method') === (useFact ? 'fact' : 'plan');
+      btns[i].classList.toggle('is-active', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
   }
 
   function recalc() {
     var c = compute();
     lastCalc = c;
+
+    var recordForPrice = currentSourceRecord();
+    var hasReportFacts = !!recordForPrice && reportFactsAvailable(recordForPrice);
+    var actual = actualViewFor(recordForPrice, c);
+    syncPriceMethodUi(hasReportFacts, !!actual);
+    el.priceBadge.classList.toggle('is-fact', !!actual);
+
+    if (actual) {
+      el.priceValue.textContent = fmtMoney(actual.price);
+      el.mobilePrice.textContent = fmtMoney(actual.price);
+      el.priceBadge.textContent = 'по факту';
+      el.priceHint.textContent = 'По факту из отчёта: ' + (actual.hasHours ? fmtHours(actual.hours) + ' · ' : '') +
+        'на руки ' + fmtMoney(actual.income) + '. Смета: ' + fmtMoney(c.price) + '.';
+      el.kpiIncome.textContent = fmtMoney(actual.income);
+      el.kpiRate.textContent = fmtMoney(actual.eff) + '/ч';
+      el.kpiOrders.textContent = actual.ordersNeeded > 0 ? actual.ordersNeeded + ' ' + plural(actual.ordersNeeded) : '—';
+      el.kpiIncome.style.color = actual.income < 0 ? '#FCA5A5' : '';
+      renderBreakdown(c, actual);
+      renderPriceStructure(c, actual);
+      renderFormula(c, actual);
+      if (el.tasksLine) el.tasksLine.hidden = true;
+      if (actual.ordersNeeded > 0) {
+        el.goalLine.textContent = 'Чтобы выйти на ' + fmtMoney(actual.goal) + ', нужно ' + actual.ordersNeeded + ' ' + plural(actual.ordersNeeded) + '.';
+        el.goalSub.textContent = 'Выручка ' + fmtMoney(actual.ordersNeeded * actual.price) + ', на руки ' + fmtMoney(actual.ordersNeeded * actual.income) + '.';
+      } else {
+        el.goalLine.textContent = actual.income <= 0 ? 'При этих вводных цель не считается: на руки выходит ноль или минус.' : 'Задайте цель в месяц и время работы.';
+        el.goalSub.textContent = 'Цель задаётся в блоке «Налог, подписки и простои».';
+      }
+      var factRatio = c.floor > 0 ? actual.eff / c.floor : 0;
+      el.rateChip.textContent = '×' + factRatio.toFixed(1).replace('.', ',') + ' от пола';
+      el.rateChip.classList.toggle('is-good', actual.eff > 0 && factRatio >= 1);
+      el.rateChip.classList.toggle('is-warn', actual.eff <= 0 || factRatio < 1);
+      el.floorNote.textContent = fmtMoney(num(state.form.internIncome)) + ' за ' + fmtNum(num(state.form.internHours)) + ' ч/нед — ' + fmtMoney(c.floor) + '/ч.' +
+        (actual.eff > 0 ? ' Факт даёт ' + fmtMoney(actual.eff) + '/ч.' : '');
+      el.floorHint.textContent = 'Пол: ' + fmtMoney(c.floor) + '/ч. Ниже этой ставки подработка хуже стажировки.';
+      return;
+    }
 
     el.priceValue.textContent = fmtMoney(c.price);
     el.mobilePrice.textContent = fmtMoney(c.price);
@@ -2257,7 +2451,7 @@
           var incoming = JSON.parse(event.newValue);
           if (Array.isArray(incoming.history)) {
             state.history = incoming.history.map(normalizeRecord).filter(Boolean).slice(0, MAX_HISTORY);
-            renderHistory(); updateFactSync();
+            renderHistory(); updateFactSync(); recalc();
           }
         } catch (e) { console.warn('Не удалось обновить историю', e); }
       }
@@ -2271,8 +2465,8 @@
     window.addEventListener('pageshow', function () {
       if (state.form.downtimeSource === 'calendar') {
         renderDowntime();
-        recalc();
       }
+      recalc();
       updateHistoryTimerBadges();
     });
 
@@ -2481,6 +2675,39 @@
     return h > 0 ? factNetOf(record) / h : 0;
   }
 
+  function currentSourceRecord() {
+    if (!state.sourceRecordId) return null;
+    for (var i = 0; i < state.history.length; i++) {
+      if (state.history[i].id === state.sourceRecordId) return state.history[i];
+    }
+    return null;
+  }
+
+  function reportFactsAvailable(record) {
+    var f = reportFactsOf(record);
+    return !!(f && (f.hours != null || f.expenses != null || f.revisions != null || f.netIncome != null) &&
+      f.clientPrice != null && isFinite(Number(f.clientPrice)));
+  }
+
+  // Фактический взгляд на заказ. Возвращает null, если у заказа нет заполненного
+  // факта или пользователь явно выбрал смету — тогда верхняя карточка считается как раньше.
+  function actualViewFor(record, c) {
+    if (!record || priceMethod === 'plan' || !reportFactsAvailable(record)) return null;
+    var f = reportFactsOf(record);
+    var hours = factHoursOf(record), price = factPriceOf(record), income = factNetOf(record);
+    return {
+      facts: f, record: record, price: price, hours: hours, income: income,
+      eff: hours > 0 ? income / hours : 0,
+      hasHours: f.hours != null && isFinite(Number(f.hours)),
+      hasExpenses: f.expenses != null && isFinite(Number(f.expenses)),
+      hasRevisions: f.revisions != null && isFinite(Number(f.revisions)),
+      expenses: f.expenses != null && isFinite(Number(f.expenses)) ? num(f.expenses) : null,
+      revisions: f.revisions != null && isFinite(Number(f.revisions)) ? num(f.revisions) : null,
+      goal: c.goal,
+      ordersNeeded: c.goal > 0 && income > 0 ? Math.ceil(c.goal / income) : 0
+    };
+  }
+
   function paidOf(record) {
     if (!record) return 0;
     if (record.paymentStatus === 'paid' || record.paymentStatus === 'partial') return Math.max(0, num(record.paidAmount));
@@ -2576,6 +2803,7 @@
 
   function loadRecord(record, versionId) {
     if (!record) return;
+    priceMethod = 'fact';
     state.sourceRecordId = record.id;
     var version = versionId && (record.versions || []).find(function (v) { return v.id === versionId; });
     state.sourceVersionId = version ? version.id : null;
@@ -3617,6 +3845,18 @@
       'На руки: ' + fmtMoney(c.income),
       'В час: ' + fmtMoney(c.eff) + '/ч'
     );
+    var actualSummary = actualViewFor(currentSourceRecord(), c);
+    if (actualSummary) {
+      var factLines = ['Итог по факту из отчёта:'];
+      if (actualSummary.hasHours) factLines.push('Часов по факту: ' + fmtHours(actualSummary.hours));
+      if (actualSummary.hasExpenses) factLines.push('Прямые расходы по факту: ' + fmtMoney(actualSummary.expenses));
+      if (actualSummary.hasRevisions) factLines.push('Правок по факту: ' + fmtNum(actualSummary.revisions));
+      factLines.push('Цена клиенту по факту: ' + fmtMoney(actualSummary.price));
+      factLines.push('На руки по факту: ' + fmtMoney(actualSummary.income));
+      factLines.push('В час по факту: ' + fmtMoney(actualSummary.eff) + '/ч');
+      factLines.push('', 'Смета (план):');
+      return factLines.concat(lines).join('\n');
+    }
     return lines.join('\n');
   }
 
@@ -3629,6 +3869,7 @@
 
   function buildOfferData() {
     var c = lastCalc || compute();
+    var actualOffer = actualViewFor(currentSourceRecord(), c);
     var f = state.form;
     var service = serviceOf(f.service);
     var client = String(f.clientName || '').trim();
@@ -3646,7 +3887,7 @@
     }
     if (!scope.length) scope.push(service.label);
 
-    var revisions = Math.max(0, num(f.revisions));
+    var revisions = actualOffer && actualOffer.hasRevisions ? Math.max(0, num(actualOffer.revisions)) : Math.max(0, num(f.revisions));
     var offerClient = String(f.offerClient || '').trim();
     var terms = [];
     if (offerClient) terms.push(['Клиент', offerClient]);
@@ -3668,7 +3909,7 @@
       c: client,
       s: service.label,
       sc: scope,
-      p: Math.round(c.price),
+      p: Math.round(actualOffer ? actualOffer.price : c.price),
       d: new Date().toISOString(),
       t: terms,
       i: includes,
@@ -4066,7 +4307,7 @@
   function bindButtons() {
     el.orderPicker.addEventListener('change', function () {
       var id = el.orderPicker.value;
-      if (!id) { state.sourceRecordId = null; state.sourceVersionId = null; renderOrderPicker(); updateFactSync(); scheduleSave(); return; }
+      if (!id) { state.sourceRecordId = null; state.sourceVersionId = null; priceMethod = 'fact'; renderOrderPicker(); updateFactSync(); recalc(); scheduleSave(); return; }
       var record = state.history.find(function (r) { return r.id === id; });
       if (!record) { renderOrderPicker(); return; }
       if (!window.confirm('Открыть этот заказ? Текущие поля расчёта будут заменены.')) { renderOrderPicker(); return; }
@@ -4079,6 +4320,17 @@
       if (!window.confirm('Открыть другую версию? Текущие несохранённые поля будут заменены.')) { renderOrderPicker(); return; }
       loadRecord(record, version);
     });
+    if (el.priceMethod) {
+      el.priceMethod.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-price-method]');
+        if (!button) return;
+        var method = button.getAttribute('data-price-method');
+        if (method !== 'fact' && method !== 'plan') return;
+        priceMethod = method;
+        recalc();
+        toast(method === 'fact' ? 'Итог по факту из отчёта' : 'Итог по смете');
+      });
+    }
     el.createVersionBtn.addEventListener('click', createVersion);
     el.addExecutorBtn.addEventListener('click', addExecutors);
     el.executorInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); addExecutors(); } });
@@ -4097,6 +4349,7 @@
       state.form = defaultForm();
       state.sourceRecordId = null;
       state.sourceVersionId = null;
+      priceMethod = 'fact';
       state.mode = 'order';
       state.tasks = [];
       state.subs = [];
@@ -4350,7 +4603,7 @@
       'quickModeBtn', 'summaryMonth', 'monthLabel', 'monthBilled', 'monthReceived', 'monthPending',
       'monthCount', 'monthBar', 'monthNote', 'formulaSteps', 'formulaMaster', 'formulaMode', 'formulaCost',
       'formulaPrice', 'formulaIncome', 'formulaEff', 'formulaMinNote', 'formulaToggleAllBtn', 'formulaCopyBtn',
-      'pinDock', 'pinBackdrop', 'pinFormulaBtn'];
+      'pinDock', 'pinBackdrop', 'pinFormulaBtn', 'priceMethod', 'formulaCostLabel', 'formulaNote'];
     ids.forEach(function (id) { el[id] = $(id); });
   }
 
