@@ -33,8 +33,18 @@
 .services-top-label{font-size:var(--text-base)}
 .service-add-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
 @media(max-width:620px){.services-page{padding:20px 14px 60px}.services-page h1{font-size:var(--text-xl)}.purchase-row{grid-template-columns:1fr 1fr}.purchase-row label:first-child{grid-column:1/-1}.service-fields label{flex-basis:100%}}
-</style></head><body>
-<header class="topbar"><div class="brand"><span class="brand-mark">₽</span><span class="brand-name">Калькулятор цен</span></div><nav class="topnav" aria-label="Разделы"><a href="index.html">Расчёт</a><a href="history.html">История</a><a href="report.html">Факт по заказу</a><a href="services.html" aria-current="page">Сервисы и токены</a></nav></header>
+</style><link rel="stylesheet" href="nav-tabs.css?v=20261224-tabs1">
+<script src="nav-tabs.js?v=20261224-tabs1" defer></script>
+</head><body>
+<header class="topbar"><div class="brand"><span class="brand-mark">₽</span><span class="brand-name">Калькулятор цен</span></div><nav class="topnav" aria-label="Разделы">
+    <a href="index.html#calc">Расчёт</a>
+    <a href="history.html">История</a>
+    <a href="calendar.html">Календарь</a>
+    <a href="timer.html">Таймер</a>
+    <a href="report.html">Факт по заказу</a>
+    <a href="services.html" class="is-active" aria-current="page">Сервисы и токены</a>
+    <a href="index.html#formula">Формула</a>
+  </nav></header>
 <main class="services-page">
 <a class="services-link" href="index.html">← В калькулятор</a>
 <h1>Сервисы и токены</h1>

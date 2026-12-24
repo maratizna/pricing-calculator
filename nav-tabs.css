@@ -1,0 +1,52 @@
+/* Единая навигация-вкладки: один набор разделов на всех страницах и видимый текущий раздел. */
+.topbar .topnav a.is-active,
+.topbar .topnav a[aria-current="page"] {
+  background: var(--ink);
+  color: var(--on-dark);
+  font-weight: 650;
+}
+.topbar .topnav a.is-active:hover,
+.topbar .topnav a[aria-current="page"]:hover { background: var(--ink); color: var(--on-dark); }
+
+@media (max-width: 1180px) {
+  .topbar {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 0;
+  }
+  .topbar .topnav {
+    order: 5;
+    display: flex;
+    flex: 1 0 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 3px 0 8px;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+  }
+  .topbar .topnav::-webkit-scrollbar { height: 5px; }
+  .topbar .topnav::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; }
+  .topbar .topnav a {
+    flex: 0 0 auto;
+    height: 34px;
+    padding: 0 10px;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+  .hero-jump { display: none; }
+  #calc, #history, #formula, .history, .formula-card { scroll-margin-top: 126px !important; }
+}
+@media (max-width: 720px) {
+  .topbar .topnav { padding-top: 2px; }
+  .topbar .topnav a { height: 36px; }
+}
+@media (max-width: 420px) {
+  .topbar .brand-name { display: none; }
+}
